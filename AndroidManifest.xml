@@ -3,6 +3,8 @@
   <uses-permission android:name="android.permission.VIBRATE"/>
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
   <uses-permission android:name="android.permission.INTERNET"/>
+  <!-- Optional companion app for smarter suggestions, see predict/PredictorClient -->
+  <uses-permission android:name="juloo.keyboard2.permission.USE_PREDICTOR"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
   <!-- Bluetooth HID remote (Android 9+ HID device profile) -->
   <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
@@ -52,6 +54,9 @@
 
   <!-- To query enabled input methods for voice IME detection -->
   <queries>
+    <intent>
+      <action android:name="juloo.keyboard2.action.PREDICT" />
+    </intent>
     <!-- HID Remote's "Other apps" list -->
     <intent>
       <action android:name="android.intent.action.MAIN" />

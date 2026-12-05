@@ -102,6 +102,7 @@ public final class Config
   int current_layout_wide;
   /** Whether to automatically split the layout. */
   public boolean split_layout;
+  public int remote_nav_inset_pct = 100;
 
   private Config(SharedPreferences prefs, Resources res,
       Boolean foldableUnfolded, Dictionaries dicts)
@@ -133,6 +134,9 @@ public final class Config
     String show_numpad_s = _prefs.getString("show_numpad", "never");
     show_numpad = "always".equals(show_numpad_s);
     int keyboardHeightPercent;
+    // Remote mode: how much of the system navigation strip's height the
+    // keyboard keeps clear (100 = all of it, 0 = draw under it).
+    remote_nav_inset_pct = RemoteMode.sink != null ? _prefs.getInt("remote_nav_inset", 100) : 100;
     if (orientation_landscape)
     {
       if ("landscape".equals(show_numpad_s))

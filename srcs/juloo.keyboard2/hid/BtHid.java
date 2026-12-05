@@ -122,6 +122,7 @@ public final class BtHid implements RemoteSink
       disconnects, and nothing else would re-register until a relaunch. */
   public void ensure_registered()
   {
+    _reg_attempts = 0;
     if (_hid != null && !_registered && !_stopped)
       register_app();
   }
@@ -132,6 +133,13 @@ public final class BtHid implements RemoteSink
       return;
     boolean ok = _hid.registerApp(_sdp, null, null, _exec, _callback);
     Log.i(TAG, "registerApp -> " + ok + " (attempt " + _reg_attempts + ")");
+    // The stack refuses when the app is not in the foreground (screen off, app
+    // started by adb): try again shortly, and again on resume.
+    if (!ok && _reg_attempts < 6)
+    {
+      int delay = Math.min(1000 * (++_reg_attempts), 5000);
+      _main.postDelayed(() -> register_app(), delay);
+    }
   }
 
   public void stop()

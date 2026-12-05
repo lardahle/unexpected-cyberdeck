@@ -99,6 +99,9 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     // Keyboard size (read by Config while in remote mode)
     root.addView(slider("Keyboard height %", "remote_keyboard_height", 40, 100, 70));
     root.addView(slider("Split gap", "remote_split_gap", 3, 12, 5));
+    // The system's nav strip (back chevron / keyboard switcher) under the
+    // keyboard: lower it to let the keys extend underneath. Unverified on device.
+    root.addView(slider("Keep clear of nav strip %", "remote_nav_inset", 0, 100, 100));
 
     _list = new ListView(this);
     _list.setOnItemClickListener((p, v, pos, id) -> {

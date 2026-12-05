@@ -161,7 +161,20 @@ public final class KeyEventHandler
   @Override
   public void currently_typed_word(String word)
   {
-    _suggestions.currently_typed_word(word);
+    // Text before the word and the part of the word before the cursor, for the
+    // optional predictor
+    String context = "", partial = word;
+    InputConnection conn = _recv.getCurrentInputConnection();
+    if (conn != null)
+    {
+      CharSequence before = conn.getTextBeforeCursor(200, 0);
+      int partial_len = Math.max(0, Math.min(word.length(),
+            word.length() + _typedword.cursor_relative()));
+      partial = word.substring(0, partial_len);
+      if (before != null && before.length() >= partial_len)
+        context = before.subSequence(0, before.length() - partial_len).toString();
+    }
+    _suggestions.currently_typed_word(word, context, partial);
   }
 
   public void dictionary_changed()

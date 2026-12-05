@@ -22,6 +22,10 @@ public final class Suggestions
       are not [null]. */
   public int count = 0;
   public String emoji_suggestion = null;
+  /** Optional source of smarter suggestions, see [Predictor]. */
+  public Predictor predictor = null;
+  /** Identifies the latest request to [predictor], older answers are dropped. */
+  int _predict_seq = 0;
   /** Number of suggestions in [suggestions]. */
   public static final int MAX_COUNT = 3;
 
@@ -46,6 +50,55 @@ public final class Suggestions
     else
       query_suggestions(word);
     _callback.set_suggestions(this);
+  }
+
+  /** Same as [currently_typed_word(word)], then asks [predictor] (if any) and
+      merges its answer in when it arrives. [context] is the text before the
+      word, [partial] the part of the word before the cursor. */
+  public void currently_typed_word(String word, String context, String partial)
+  {
+    currently_typed_word(word);
+    if (predictor == null || !_enabled)
+      return;
+    final int seq = ++_predict_seq;
+    predictor.request(context, partial, results -> {
+      if (seq == _predict_seq)
+        merge_predictions(results);
+    });
+  }
+
+  /** Put [results] first, then the dictionary's suggestions, without
+      duplicates. */
+  void merge_predictions(String[] results)
+  {
+    String[] merged = new String[MAX_COUNT];
+    int n = 0;
+    for (int pass = 0; pass < 2; pass++)
+    {
+      String[] src = (pass == 0) ? results : suggestions;
+      int src_count = (pass == 0) ? results.length : count;
+      for (int i = 0; i < src_count && n < MAX_COUNT; i++)
+      {
+        String s = (src[i] == null) ? "" : src[i].trim();
+        if (s.isEmpty() || contains_ignore_case(merged, n, s))
+          continue;
+        merged[n++] = s;
+      }
+    }
+    if (n == 0)
+      return;
+    for (int i = 0; i < MAX_COUNT; i++)
+      suggestions[i] = merged[i];
+    count = n;
+    _callback.set_suggestions(this);
+  }
+
+  static boolean contains_ignore_case(String[] a, int n, String s)
+  {
+    for (int i = 0; i < n; i++)
+      if (a[i].equalsIgnoreCase(s))
+        return true;
+    return false;
   }
 
   void clear()
