@@ -29,6 +29,9 @@ import java.util.List;
 public class RemoteActivity extends Activity implements BtHid.StateListener
 {
   BtHid _hid;
+  /** Set before launching another screen from here, so coming back does not
+      pop the keyboard up over the thing the user came back to. */
+  boolean _skip_ime_once = false;
   TextView _status;
   ListView _list;
   EditText _input;
@@ -76,6 +79,7 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
       {
         Intent i = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
         i.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300);
+        _skip_ime_once = true;
         startActivity(i);
       }
     });
@@ -270,9 +274,21 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     }
     refresh_bonded();
     _input.requestFocus();
+    if (_skip_ime_once)
+    {
+      _skip_ime_once = false;
+      return;
+    }
     InputMethodManager imm =
       (InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);
     imm.showSoftInput(_input, 0);
+  }
+
+  @Override
+  public void startActivity(Intent i)
+  {
+    _skip_ime_once = true;
+    super.startActivity(i);
   }
 
   @Override
