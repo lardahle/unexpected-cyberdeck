@@ -95,6 +95,9 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     _input.setInputType(InputType.TYPE_CLASS_TEXT
         | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+    _input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NONE
+        | android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION
+        | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
     root.addView(_input);
 
     root.addView(new Trackpad(this), new LinearLayout.LayoutParams(-1, 0, 1f));

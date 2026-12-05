@@ -5,6 +5,7 @@ import android.os.Build.VERSION;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.inputmethod.EditorInfo;
+import juloo.keyboard2.hid.RemoteMode;
 import juloo.keyboard2.suggestions.CandidatesView;
 
 public final class EditorConfig
@@ -72,6 +73,14 @@ public final class EditorConfig
           action_key_replacement = KeyValue.ENTER;
         }
       }
+    }
+    /* Driving a remote host: the local field is a dummy, so the Enter key must
+       always be plain Enter, never "Done"/"Go"/"Next" or an editor action. */
+    if (RemoteMode.sink != null)
+    {
+      enter_key_replacement = null;
+      action_key_replacement = KeyValue.ENTER;
+      actionId = EditorInfo.IME_ACTION_NONE;
     }
     /* Numeric layout */
     switch (inputType)

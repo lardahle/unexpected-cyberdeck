@@ -1,5 +1,6 @@
 package juloo.keyboard2;
 
+import juloo.keyboard2.hid.RemoteMode;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -143,12 +144,18 @@ public final class Config
     {
       keyboardHeightPercent = _prefs.getInt(foldable_unfolded ? "keyboard_height_unfolded" : "keyboard_height", 35);
     }
+    // Remote (HID) mode: the phone is a dedicated keyboard, fill the screen.
+    // Rows scale with the screen height; ~94% leaves room for margins/insets.
+    boolean remote = RemoteMode.sink != null;
+    if (remote)
+      keyboardHeightPercent = 94;
     layouts = LayoutsPreference.load_from_preferences(res, _prefs);
     inverse_numpad = _prefs.getString("numpad_layout", "default").equals("low_first");
     String number_row = _prefs.getString("number_row", "no_number_row");
     add_number_row = !number_row.equals("no_number_row");
     number_row_symbols = number_row.equals("symbols");
-    suggestions_enabled = _prefs.getBoolean("suggestions", true);
+    // No suggestions in remote mode: the typed word is not tracked locally
+    suggestions_enabled = !remote && _prefs.getBoolean("suggestions", true);
     suggestions_add_space = _prefs.getBoolean("suggestions_add_space", true);
     // The baseline for the swipe distance correspond to approximately the
     // width of a key in portrait mode, as most layouts have 10 columns.
