@@ -82,6 +82,10 @@ public final class BtHid implements RemoteSink
   String _connecting = null;
   StateListener _listener;
   android.content.SharedPreferences _prefs;
+  BluetoothHidDeviceAppSdpSettings _sdp;
+  final android.os.Handler _main = new android.os.Handler(android.os.Looper.getMainLooper());
+  int _reg_attempts = 0;
+  boolean _stopped = false;
   static final String PREF_LAST_HOST = "last_host";
 
   // Keyboard state
@@ -113,8 +117,27 @@ public final class BtHid implements RemoteSink
         + " (adapter enabled=" + _adapter.isEnabled() + ")");
   }
 
+  /** Register (again) with the Bluetooth stack if the registration was lost.
+      The stack drops it on its own now and then, for instance when a host
+      disconnects, and nothing else would re-register until a relaunch. */
+  public void ensure_registered()
+  {
+    if (_hid != null && !_registered && !_stopped)
+      register_app();
+  }
+
+  void register_app()
+  {
+    if (_hid == null || _registered || _stopped || _sdp == null)
+      return;
+    boolean ok = _hid.registerApp(_sdp, null, null, _exec, _callback);
+    Log.i(TAG, "registerApp -> " + ok + " (attempt " + _reg_attempts + ")");
+  }
+
   public void stop()
   {
+    _stopped = true;
+    _main.removeCallbacksAndMessages(null);
     if (_hid != null)
     {
       try { _hid.unregisterApp(); } catch (Exception e) {}
@@ -172,12 +195,11 @@ public final class BtHid implements RemoteSink
           return;
         Log.i(TAG, "onServiceConnected: HID_DEVICE proxy");
         _hid = (BluetoothHidDevice)proxy;
-        BluetoothHidDeviceAppSdpSettings sdp =
+        _sdp =
           new BluetoothHidDeviceAppSdpSettings("Unexpected HID",
               "Keyboard + trackpad", "Unexpected Keyboard HID fork",
               BluetoothHidDevice.SUBCLASS1_COMBO, DESCRIPTOR);
-        boolean ok = _hid.registerApp(sdp, null, null, _exec, _callback);
-        Log.i(TAG, "registerApp -> " + ok);
+        register_app();
       }
 
       @Override
@@ -212,7 +234,17 @@ public final class BtHid implements RemoteSink
         _registered = registered;
         notify_state();
         if (registered)
+        {
+          _reg_attempts = 0;
           reconnect_last();
+        }
+        else if (!_stopped && _reg_attempts < 6)
+        {
+          // Registration lost: retry with a growing delay
+          int delay = 1000 * (++_reg_attempts);
+          Log.w(TAG, "registration lost, retrying in " + delay + " ms");
+          _main.postDelayed(() -> register_app(), Math.min(delay, 5000));
+        }
       }
 
       @Override

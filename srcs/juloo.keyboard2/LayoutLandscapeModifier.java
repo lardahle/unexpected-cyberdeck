@@ -6,7 +6,9 @@ import java.util.List;
 public final class LayoutLandscapeModifier
 {
   /** Width added to the layout, in the key width unit of the layout. */
-  public static final int ADDED_WIDTH = 5;
+  public static final int DEFAULT_ADDED_WIDTH = 5;
+  /** Remote mode widens the gap to make a bigger trackpad. Set by [Config]. */
+  public static volatile int ADDED_WIDTH = DEFAULT_ADDED_WIDTH;
 
   public static KeyboardData transform_to_landscape(KeyboardData kw)
   {

@@ -148,7 +148,10 @@ public final class Config
     // Rows scale with the screen height; ~94% leaves room for margins/insets.
     boolean remote = RemoteMode.sink != null;
     if (remote)
-      keyboardHeightPercent = 94;
+      keyboardHeightPercent = _prefs.getInt("remote_keyboard_height", 70);
+    LayoutLandscapeModifier.ADDED_WIDTH = remote
+      ? _prefs.getInt("remote_split_gap", LayoutLandscapeModifier.DEFAULT_ADDED_WIDTH)
+      : LayoutLandscapeModifier.DEFAULT_ADDED_WIDTH;
     layouts = LayoutsPreference.load_from_preferences(res, _prefs);
     inverse_numpad = _prefs.getString("numpad_layout", "default").equals("low_first");
     String number_row = _prefs.getString("number_row", "no_number_row");

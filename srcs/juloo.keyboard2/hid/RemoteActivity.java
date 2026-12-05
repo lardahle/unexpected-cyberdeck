@@ -96,6 +96,10 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     bar.addView(button("Refresh", v -> refresh_bonded()));
     root.addView(bar);
 
+    // Keyboard size (read by Config while in remote mode)
+    root.addView(slider("Keyboard height %", "remote_keyboard_height", 40, 100, 70));
+    root.addView(slider("Split gap", "remote_split_gap", 3, 12, 5));
+
     _list = new ListView(this);
     _list.setOnItemClickListener((p, v, pos, id) -> {
       if (_hid == null || pos >= _bonded.size()) return;
@@ -141,6 +145,37 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
       }, 1);
     else
       start_hid();
+  }
+
+  /** A labeled slider that stores an int in the keyboard's shared prefs. */
+  View slider(String label, final String key, final int min, int max, int def)
+  {
+    final android.content.SharedPreferences prefs =
+      juloo.keyboard2.DirectBootAwarePreferences.get_shared_preferences(this);
+    LinearLayout row = new LinearLayout(this);
+    row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+    final TextView t = new TextView(this);
+    t.setPadding(24, 0, 24, 0);
+    t.setMinWidth((int)(160 * getResources().getDisplayMetrics().density));
+    int cur = prefs.getInt(key, def);
+    t.setText(label + ": " + cur);
+    final String lab = label;
+    android.widget.SeekBar sb = new android.widget.SeekBar(this);
+    sb.setMax(max - min);
+    sb.setProgress(cur - min);
+    sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+      public void onProgressChanged(android.widget.SeekBar s, int p, boolean user)
+      {
+        t.setText(lab + ": " + (p + min));
+        if (user)
+          prefs.edit().putInt(key, p + min).apply();
+      }
+      public void onStartTrackingTouch(android.widget.SeekBar s) {}
+      public void onStopTrackingTouch(android.widget.SeekBar s) {}
+    });
+    row.addView(t);
+    row.addView(sb, new LinearLayout.LayoutParams(0, -2, 1f));
+    return row;
   }
 
   Button button(String label, View.OnClickListener l)
@@ -272,6 +307,7 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     if (_hid != null)
     {
       RemoteMode.sink = _hid;
+      _hid.ensure_registered();
       _hid.reconnect_last();
     }
     refresh_bonded();
