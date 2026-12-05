@@ -30,10 +30,16 @@
       </intent-filter>
     </activity>
 
-    <activity android:name="juloo.keyboard2.hid.RemoteActivity" android:label="HID Remote" android:icon="@mipmap/ic_launcher" android:theme="@style/appTheme" android:exported="true" android:windowSoftInputMode="stateVisible|adjustResize">
+    <activity android:name="juloo.keyboard2.hid.RemoteActivity" android:label="HID Remote" android:icon="@mipmap/ic_launcher" android:theme="@style/appTheme" android:exported="true" android:windowSoftInputMode="stateVisible|adjustResize" android:launchMode="singleTask">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+      <!-- Selectable as the home app, for a dedicated keyboard user profile -->
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.HOME"/>
+        <category android:name="android.intent.category.DEFAULT"/>
       </intent-filter>
     </activity>
 
