@@ -154,8 +154,9 @@ public final class Config
     String number_row = _prefs.getString("number_row", "no_number_row");
     add_number_row = !number_row.equals("no_number_row");
     number_row_symbols = number_row.equals("symbols");
-    // No suggestions in remote mode: the typed word is not tracked locally
-    suggestions_enabled = !remote && _prefs.getBoolean("suggestions", true);
+    // Remote mode mirrors the typed word into the local dummy field so the
+    // normal suggestions/autocorrect work (see KeyEventHandler).
+    suggestions_enabled = _prefs.getBoolean("suggestions", true);
     suggestions_add_space = _prefs.getBoolean("suggestions_add_space", true);
     // The baseline for the swipe distance correspond to approximately the
     // width of a key in portrait mode, as most layouts have 10 columns.
@@ -198,7 +199,8 @@ public final class Config
       _prefs.getFloat("character_size", 1.15f)
       * characterSizeScale;
     theme = getThemeId(res, _prefs.getString("theme", ""));
-    autocapitalisation = _prefs.getBoolean("autocapitalisation", true);
+    // The mirror is reset on every cursor move, so it can't know sentence starts
+    autocapitalisation = !remote && _prefs.getBoolean("autocapitalisation", true);
     change_method_key_replacement = get_change_method_key_replacement(_prefs);
     extra_keys_param = ExtraKeysPreference.get_extra_keys(_prefs);
     extra_keys_custom = CustomExtraKeysPreference.get(_prefs);

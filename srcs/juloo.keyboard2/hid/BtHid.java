@@ -282,6 +282,7 @@ public final class BtHid implements RemoteSink
   @Override
   public synchronized void text(String text)
   {
+    text = HidKeymap.asciify(text);
     int saved_mods = _mods;
     for (int i = 0; i < text.length(); i++)
     {

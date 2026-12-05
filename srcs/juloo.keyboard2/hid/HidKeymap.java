@@ -114,5 +114,30 @@ public final class HidKeymap
     }
   }
 
+  /** Typographic characters that voice input and autocorrect produce, mapped
+      to ASCII so plain HID can type them. Everything else is left alone. */
+  public static String asciify(String s)
+  {
+    StringBuilder b = null;
+    for (int i = 0; i < s.length(); i++)
+    {
+      char c = s.charAt(i);
+      String r = null;
+      switch (c)
+      {
+        case '\u2018': case '\u2019': case '\u02BC': r = "'"; break;
+        case '\u201C': case '\u201D': r = "\""; break;
+        case '\u2013': case '\u2014': r = "-"; break;
+        case '\u2026': r = "..."; break;
+        case '\u00A0': r = " "; break;
+      }
+      if (r != null && b == null)
+        b = new StringBuilder(s.substring(0, i));
+      if (b != null)
+        b.append(r != null ? r : String.valueOf(c));
+    }
+    return b == null ? s : b.toString();
+  }
+
   private HidKeymap() {}
 }

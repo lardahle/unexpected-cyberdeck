@@ -98,6 +98,21 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     _input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NONE
         | android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION
         | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+    // Voice typing: the voice IME (e.g. FUTO Voice Input) commits recognized text
+    // into this dummy field. Forward it to the host. Unexpected Keyboard itself
+    // also writes here (a local mirror for suggestions), so only forward while
+    // another IME is the active one.
+    _input.addTextChangedListener(new android.text.TextWatcher() {
+      public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+      public void onTextChanged(CharSequence s, int a, int b, int c) {}
+      public void afterTextChanged(android.text.Editable e)
+      {
+        if (e.length() == 0 || RemoteMode.sink == null || own_ime_active())
+          return;
+        RemoteMode.sink.text(e.toString());
+        e.clear();
+      }
+    });
     root.addView(_input);
 
     root.addView(new Trackpad(this), new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -111,6 +126,13 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
       }, 1);
     else
       start_hid();
+  }
+
+  boolean own_ime_active()
+  {
+    String cur = android.provider.Settings.Secure.getString(
+        getContentResolver(), android.provider.Settings.Secure.DEFAULT_INPUT_METHOD);
+    return cur == null || cur.startsWith(getPackageName() + "/");
   }
 
   boolean needs_permission()

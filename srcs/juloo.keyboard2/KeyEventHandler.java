@@ -52,6 +52,8 @@ public final class KeyEventHandler
   /** Editing just started. */
   public void started()
   {
+    if (RemoteMode.sink != null)
+      reset_remote_mirror(); // The host's cursor is unknown after a restart
     InputConnection ic = _recv.getCurrentInputConnection();
     _autocap.started(_config, ic);
     _typedword.started(_config, ic);
@@ -252,7 +254,9 @@ public final class KeyEventHandler
     {
       // HID tracks modifiers from their own key events, [metaState] is unused
       remote.key_event(eventAction == KeyEvent.ACTION_DOWN, eventCode);
-      return;
+      if (!remote_mirror_key(eventAction, eventCode, metaState))
+        return;
+      // Plain Backspace: also apply it to the local mirror, below
     }
     InputConnection conn = _recv.getCurrentInputConnection();
     if (conn == null)
@@ -267,18 +271,52 @@ public final class KeyEventHandler
     }
   }
 
+  /** Remote mode keeps a local copy of what was typed since the last cursor
+      move, in the dummy text field, so suggestions and autocorrect can read
+      the current word as usual. Returns [true] if the key should also be
+      applied to the local field (plain Backspace), [false] otherwise. Keys
+      that move or act on the host's cursor throw the copy away since it can't
+      follow them. */
+  boolean remote_mirror_key(int eventAction, int eventCode, int metaState)
+  {
+    switch (eventCode)
+    {
+      case KeyEvent.KEYCODE_SHIFT_LEFT: case KeyEvent.KEYCODE_SHIFT_RIGHT:
+      case KeyEvent.KEYCODE_CTRL_LEFT: case KeyEvent.KEYCODE_CTRL_RIGHT:
+      case KeyEvent.KEYCODE_ALT_LEFT: case KeyEvent.KEYCODE_ALT_RIGHT:
+      case KeyEvent.KEYCODE_META_LEFT: case KeyEvent.KEYCODE_META_RIGHT:
+        return false;
+    }
+    final int system_mods =
+      KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON | KeyEvent.META_META_ON;
+    if (eventCode == KeyEvent.KEYCODE_DEL && (metaState & system_mods) == 0)
+      return true;
+    if (eventAction == KeyEvent.ACTION_UP)
+      reset_remote_mirror();
+    return false;
+  }
+
+  void reset_remote_mirror()
+  {
+    InputConnection conn = _recv.getCurrentInputConnection();
+    if (conn == null)
+      return;
+    conn.beginBatchEdit();
+    conn.deleteSurroundingText(10000, 10000);
+    conn.endBatchEdit();
+  }
+
   void send_text(String text)
   {
     RemoteSink remote = RemoteMode.sink;
     if (remote != null)
-    {
       remote.text(text);
-      return;
-    }
     InputConnection conn = _recv.getCurrentInputConnection();
     if (conn == null)
       return;
-    _autocap.typed(text);
+    // In remote mode this also fills the local mirror (see above)
+    if (remote == null)
+      _autocap.typed(text);
     _typedword.typed(text);
     conn.commitText(text, 1);
   }
@@ -288,6 +326,9 @@ public final class KeyEventHandler
   {
     if (RemoteMode.sink != null)
     {
+      // Backspaces go to the host and the mirror, the text likewise.
+      // Forward-deletes (remove_after) only exist for suggestions with a
+      // cursor inside a word: the host moves, so the mirror is reset by them.
       send_key_down_up_repeat(KeyEvent.KEYCODE_DEL, remove_before);
       send_key_down_up_repeat(KeyEvent.KEYCODE_FORWARD_DEL, remove_after);
       send_text(new_text);

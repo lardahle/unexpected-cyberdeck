@@ -15,14 +15,18 @@ Everything here is open source. This file lists what the project is built on.
 - Remote mode, active only while `RemoteActivity` is in the foreground
   (`RemoteMode.sink`), touching these upstream files:
   - `KeyEventHandler`: output goes to the host instead of the local field;
-    cursor moves and Ctrl shortcuts are sent as keys.
+    cursor moves and Ctrl shortcuts are sent as keys. Typed text and plain
+    Backspace are also mirrored into the dummy field so upstream's suggestions
+    and autocorrect work; any cursor-moving key resets the mirror.
   - `EditorConfig`: Enter is always plain Enter.
   - `Config`: about 94% screen-height keyboard (the `94`), landscape split
-    layout always on, no suggestions.
+    layout always on, autocapitalisation off.
   - `LayoutLandscapeModifier`: no middle keys, the empty middle is the trackpad.
   - `Keyboard2View`: trackpad in that middle (drag = move, tap = click,
     two-finger drag = scroll, two-finger tap = right click) and a
     connected/not-connected label.
+- Voice typing: upstream's mic key switches to a voice IME; text it commits
+  into the dummy field is forwarded to the host by `RemoteActivity`.
 - `case/`: case generation (not started).
 
 ## Credits and sources
@@ -36,6 +40,18 @@ Everything here is open source. This file lists what the project is built on.
 | Prior art: USB-gadget HID from Android (needs root, not used here) | [Arian04/android-hid-client](https://www.github.com/Arian04/android-hid-client) | see repo |
 | Target device support | [LineageOS wiki: Galaxy S10+ (beyond2lte)](https://wiki.lineageos.org/devices/beyond2lte/) | - |
 | TPU on the Prusa MMU3 is unsupported (case design constraint) | [Prusa forum: TPU on MMU3](https://forum.prusa3d.com/forum/original-prusa-i3-mmu3-hardware-firmware-and-software-help/tpu-on-mmu3) | - |
+
+### FUTO projects (used as separate apps, not merged)
+
+[FUTO Voice Input](https://github.com/futo-org/voice-input) (speech to text)
+works with this keyboard as a separate app through Android's voice IME API
+([FUTO's compatibility list](https://github.com/futo-org/voice-input#keyboard-support)
+names Unexpected Keyboard). No FUTO code is in this repository.
+[FUTO Keyboard](https://github.com/futo-org/android-keyboard) is not used: its
+[FUTO Source First License 1.1](https://github.com/futo-org/android-keyboard/blob/master/LICENSE.md)
+allows modification and distribution only for non-commercial purposes, which
+can't be combined with GPLv3. Autocomplete comes from upstream's own
+dictionary-based suggestions.
 
 ### Rule for ported code
 
