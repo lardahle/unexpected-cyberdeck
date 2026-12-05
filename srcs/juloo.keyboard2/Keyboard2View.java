@@ -243,7 +243,9 @@ public class Keyboard2View extends View
   private int _tp_id1 = -1, _tp_id2 = -1;
   private float _tp_lx, _tp_ly, _tp_dx, _tp_dy, _tp_rx, _tp_ry, _tp_scroll_y;
   private long _tp_t;
-  private boolean _tp_moved, _tp_two;
+  private boolean _tp_moved, _tp_two, _tp_drag;
+  private long _tp_last_tap_up = -1000;
+  private static final long TP_DRAG_WINDOW_MS = 300;
   private Paint _tp_paint = null;
   private static final float TP_SPEED = 1.5f;
   private static final long TP_TAP_MS = 220;
@@ -312,6 +314,10 @@ public class Keyboard2View extends View
       _tp_t = t;
       _tp_moved = _tp_two = false;
       _tp_rx = _tp_ry = 0;
+      // Tap, then touch down again quickly and move: drag (button held)
+      _tp_drag = t - _tp_last_tap_up < TP_DRAG_WINDOW_MS;
+      if (_tp_drag && RemoteMode.sink != null)
+        RemoteMode.sink.mouse_button(1, true);
     }
     else if (_tp_id2 == -1)
     {
@@ -379,13 +385,23 @@ public class Keyboard2View extends View
     RemoteSink sink = RemoteMode.sink;
     boolean tap = !_tp_moved && t - _tp_t < TP_TAP_MS;
     boolean two = _tp_two;
+    boolean drag = _tp_drag;
     _tp_id1 = _tp_id2 = -1;
+    _tp_drag = false;
+    if (drag)
+    {
+      if (sink != null)
+        sink.mouse_button(1, false);
+      _tp_last_tap_up = -1000;
+      return true;
+    }
     if (tap && sink != null)
     {
       int btn = two ? 2 : 1;
       sink.mouse_button(btn, true);
       sink.mouse_button(btn, false);
     }
+    _tp_last_tap_up = (tap && !two) ? t : -1000;
     return true;
   }
 

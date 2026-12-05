@@ -24,6 +24,37 @@ public final class HidKeymap
     }
   }
 
+  /** Bit in the Consumer Control report (see [BtHid]) for volume/media
+      keycodes, or 0. Bit order must match the report descriptor. */
+  public static int consumer_bit(int kc)
+  {
+    switch (kc)
+    {
+      case KeyEvent.KEYCODE_VOLUME_UP: return 0x01;
+      case KeyEvent.KEYCODE_VOLUME_DOWN: return 0x02;
+      case KeyEvent.KEYCODE_VOLUME_MUTE: return 0x04;
+      case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+      case KeyEvent.KEYCODE_MEDIA_PLAY:
+      case KeyEvent.KEYCODE_MEDIA_PAUSE: return 0x08;
+      case KeyEvent.KEYCODE_MEDIA_NEXT: return 0x10;
+      case KeyEvent.KEYCODE_MEDIA_PREVIOUS: return 0x20;
+      case KeyEvent.KEYCODE_MEDIA_STOP: return 0x40;
+      default: return 0;
+    }
+  }
+
+  /** Bit in the System Control report for power keycodes, or 0. */
+  public static int system_bit(int kc)
+  {
+    switch (kc)
+    {
+      case KeyEvent.KEYCODE_POWER: return 0x01; // Power Down
+      case KeyEvent.KEYCODE_SLEEP: return 0x02;
+      case KeyEvent.KEYCODE_WAKEUP: return 0x04;
+      default: return 0;
+    }
+  }
+
   /** HID usage (keyboard page 0x07) for a non-modifier keycode, or 0. */
   public static int usage(int kc)
   {

@@ -25,6 +25,8 @@ public final class BtHid implements RemoteSink
   static final String TAG = "BtHid";
   static final int ID_KEYBOARD = 1;
   static final int ID_MOUSE = 2;
+  static final int ID_CONSUMER = 3;
+  static final int ID_SYSTEM = 4;
 
   /** Report ID 1: boot-style keyboard (8 bytes, no ID in payload).
       Report ID 2: 3 buttons, relative X/Y, wheel (4 bytes). */
@@ -49,7 +51,20 @@ public final class BtHid implements RemoteSink
     0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38,
     0x15, (byte)0x81, 0x25, 0x7F, 0x75, 0x08, (byte)0x95, 0x03,
     (byte)0x81, 0x06,                                     // x, y, wheel
-    (byte)0xC0, (byte)0xC0
+    (byte)0xC0, (byte)0xC0,
+    // Consumer Control (report ID 3): vol up/down, mute, play/pause, next, prev, stop
+    0x05, 0x0C, 0x09, 0x01, (byte)0xA1, 0x01, (byte)0x85, ID_CONSUMER,
+    0x15, 0x00, 0x25, 0x01, 0x75, 0x01, (byte)0x95, 0x07,
+    0x09, (byte)0xE9, 0x09, (byte)0xEA, 0x09, (byte)0xE2, 0x09, (byte)0xCD,
+    0x09, (byte)0xB5, 0x09, (byte)0xB6, 0x09, (byte)0xB7, (byte)0x81, 0x02,
+    (byte)0x95, 0x01, 0x75, 0x01, (byte)0x81, 0x03,
+    (byte)0xC0,
+    // System Control (report ID 4): power down, sleep, wake up
+    0x05, 0x01, 0x09, (byte)0x80, (byte)0xA1, 0x01, (byte)0x85, ID_SYSTEM,
+    0x15, 0x00, 0x25, 0x01, 0x75, 0x01, (byte)0x95, 0x03,
+    0x09, (byte)0x81, 0x09, (byte)0x82, 0x09, (byte)0x83, (byte)0x81, 0x02,
+    (byte)0x95, 0x05, 0x75, 0x01, (byte)0x81, 0x03,
+    (byte)0xC0
   };
 
   public interface StateListener
@@ -73,6 +88,8 @@ public final class BtHid implements RemoteSink
   int _mods = 0;
   final int[] _down = new int[6];
   int _mouse_buttons = 0;
+  int _consumer = 0;
+  int _system = 0;
 
   public BtHid(StateListener l)
   {
@@ -218,6 +235,7 @@ public final class BtHid implements RemoteSink
         _mods = 0;
         java.util.Arrays.fill(_down, 0);
         _mouse_buttons = 0;
+        _consumer = _system = 0;
         notify_state();
       }
     };
@@ -253,6 +271,20 @@ public final class BtHid implements RemoteSink
       send_keyboard();
       return;
     }
+    int cb = HidKeymap.consumer_bit(android_keycode);
+    if (cb != 0)
+    {
+      _consumer = down ? (_consumer | cb) : (_consumer & ~cb);
+      send_small(ID_CONSUMER, _consumer);
+      return;
+    }
+    int sb = HidKeymap.system_bit(android_keycode);
+    if (sb != 0)
+    {
+      _system = down ? (_system | sb) : (_system & ~sb);
+      send_small(ID_SYSTEM, _system);
+      return;
+    }
     int u = HidKeymap.usage(android_keycode);
     if (u == 0)
     {
@@ -261,6 +293,14 @@ public final class BtHid implements RemoteSink
     }
     set_usage(u, down);
     send_keyboard();
+  }
+
+  void send_small(int id, int bits)
+  {
+    if (_hid == null || _host == null)
+      return;
+    if (!_hid.sendReport(_host, id, new byte[] { (byte)bits }))
+      Log.w(TAG, "sendReport(" + id + ") failed");
   }
 
   void set_usage(int u, boolean down)

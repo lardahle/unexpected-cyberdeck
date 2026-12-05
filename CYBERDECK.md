@@ -27,6 +27,14 @@ Everything here is open source. This file lists what the project is built on.
     connected/not-connected label.
 - Voice typing: upstream's mic key switches to a voice IME; text it commits
   into the dummy field is forwarded to the host by `RemoteActivity`.
+- Media/power keys: a Consumer Control (volume, mute, play/pause, next,
+  previous, stop) and a System Control (power, sleep, wake) HID report. Put
+  keys on the keyboard with Unexpected Keyboard's custom key syntax, for
+  example `🔊:keyevent:24` (volume up), `🔉:keyevent:25`, `🔇:keyevent:164`,
+  `⏯:keyevent:85`, `⏭:keyevent:87`, `⏮:keyevent:88`, `💤:keyevent:223` (sleep).
+  Key syntax: [Possible-key-values](doc/Possible-key-values.md). **Changing
+  the HID descriptor means the host must forget and re-pair the phone.**
+- Trackpad: tap, then touch again within 300 ms and move to drag.
 - `case/`: case generation (not started).
 
 ## Credits and sources
