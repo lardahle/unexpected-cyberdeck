@@ -63,6 +63,8 @@ public final class BtHid implements RemoteSink
   BluetoothHidDevice _hid;
   BluetoothDevice _host = null;
   boolean _registered = false;
+  /** Address with a connect() in flight (state CONNECTING), to ignore repeated taps. */
+  String _connecting = null;
   StateListener _listener;
 
   // Keyboard state
@@ -108,9 +110,18 @@ public final class BtHid implements RemoteSink
 
   public void connect(BluetoothDevice d)
   {
+    if (d.equals(_host) || d.getAddress().equals(_connecting))
+    {
+      Log.i(TAG, "connect(" + d.getAddress() + ") ignored: already "
+          + (d.equals(_host) ? "connected" : "connecting"));
+      return;
+    }
     if (_hid != null && _registered)
     {
+      _connecting = d.getAddress();
       boolean ok = _hid.connect(d);
+      if (!ok)
+        _connecting = null;
       Log.i(TAG, "connect(" + d.getAddress() + ") -> " + ok);
     }
     else
@@ -174,6 +185,9 @@ public final class BtHid implements RemoteSink
       {
         Log.i(TAG, "onConnectionStateChanged " + device.getAddress()
             + " state=" + state);
+        if (state != BluetoothProfile.STATE_CONNECTING
+            && device.getAddress().equals(_connecting))
+          _connecting = null;
         if (state == BluetoothProfile.STATE_CONNECTED)
           _host = device;
         else if (device.equals(_host))
