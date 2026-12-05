@@ -166,7 +166,9 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
       .setTitle("Open app")
       .setItems(names, (d, i) -> {
         android.content.pm.ActivityInfo a = apps.get(i).activityInfo;
-        startActivity(new Intent(Intent.ACTION_MAIN)
+        // Not through [startActivity] above: coming back from another app, the
+        // user probably wants the keyboard.
+        super.startActivity(new Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setClassName(a.packageName, a.name)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
