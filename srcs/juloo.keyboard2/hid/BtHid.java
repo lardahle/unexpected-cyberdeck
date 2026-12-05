@@ -1,0 +1,281 @@
+package juloo.keyboard2.hid;
+
+import android.annotation.SuppressLint;
+import android.annotation.TargetApi;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothHidDevice;
+import android.bluetooth.BluetoothHidDeviceAppSdpSettings;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
+import android.content.Context;
+import android.util.Log;
+import java.util.concurrent.Executor;
+
+/** Makes this phone look like a Bluetooth keyboard + relative mouse to a host
+    (Bluetooth Classic HID device profile, Android 9+, no root).
+
+    Usage: [start], pair from the *host's* Bluetooth settings (the phone must be
+    discoverable), then [connect] or let the host connect, then set
+    [RemoteMode.sink] to this object. */
+@TargetApi(28)
+@SuppressLint("MissingPermission") // BLUETOOTH_CONNECT is checked by RemoteActivity
+public final class BtHid implements RemoteSink
+{
+  static final String TAG = "BtHid";
+  static final int ID_KEYBOARD = 1;
+  static final int ID_MOUSE = 2;
+
+  /** Report ID 1: boot-style keyboard (8 bytes, no ID in payload).
+      Report ID 2: 3 buttons, relative X/Y, wheel (4 bytes). */
+  static final byte[] DESCRIPTOR = {
+    // Keyboard
+    0x05, 0x01, 0x09, 0x06, (byte)0xA1, 0x01, (byte)0x85, ID_KEYBOARD,
+    0x05, 0x07, 0x19, (byte)0xE0, 0x29, (byte)0xE7, 0x15, 0x00, 0x25, 0x01,
+    0x75, 0x01, (byte)0x95, 0x08, (byte)0x81, 0x02,       // modifiers
+    (byte)0x95, 0x01, 0x75, 0x08, (byte)0x81, 0x01,       // reserved
+    (byte)0x95, 0x05, 0x75, 0x01, 0x05, 0x08, 0x19, 0x01, 0x29, 0x05,
+    (byte)0x91, 0x02,                                     // LEDs out
+    (byte)0x95, 0x01, 0x75, 0x03, (byte)0x91, 0x01,       // LED padding
+    (byte)0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x25, 0x65,
+    0x05, 0x07, 0x19, 0x00, 0x29, 0x65, (byte)0x81, 0x00, // 6 keys
+    (byte)0xC0,
+    // Mouse
+    0x05, 0x01, 0x09, 0x02, (byte)0xA1, 0x01, (byte)0x85, ID_MOUSE,
+    0x09, 0x01, (byte)0xA1, 0x00,
+    0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x15, 0x00, 0x25, 0x01,
+    (byte)0x95, 0x03, 0x75, 0x01, (byte)0x81, 0x02,       // buttons
+    (byte)0x95, 0x01, 0x75, 0x05, (byte)0x81, 0x03,       // padding
+    0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38,
+    0x15, (byte)0x81, 0x25, 0x7F, 0x75, 0x08, (byte)0x95, 0x03,
+    (byte)0x81, 0x06,                                     // x, y, wheel
+    (byte)0xC0, (byte)0xC0
+  };
+
+  public interface StateListener
+  {
+    /** [host] is null when disconnected. */
+    void state_changed(boolean registered, BluetoothDevice host);
+  }
+
+  final Executor _exec = Runnable::run;
+  BluetoothAdapter _adapter;
+  BluetoothHidDevice _hid;
+  BluetoothDevice _host = null;
+  boolean _registered = false;
+  StateListener _listener;
+
+  // Keyboard state
+  int _mods = 0;
+  final int[] _down = new int[6];
+  int _mouse_buttons = 0;
+
+  public BtHid(StateListener l)
+  {
+    _listener = l;
+  }
+
+  public void start(Context ctx)
+  {
+    BluetoothManager bm =
+      (BluetoothManager)ctx.getSystemService(Context.BLUETOOTH_SERVICE);
+    _adapter = bm.getAdapter();
+    if (_adapter == null)
+      return;
+    _adapter.getProfileProxy(ctx, _profile_listener,
+        BluetoothProfile.HID_DEVICE);
+  }
+
+  public void stop()
+  {
+    if (_hid != null)
+    {
+      try { _hid.unregisterApp(); } catch (Exception e) {}
+      if (_adapter != null)
+        _adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, _hid);
+      _hid = null;
+    }
+    _registered = false;
+    _host = null;
+  }
+
+  public boolean is_connected() { return _host != null; }
+
+  public void connect(BluetoothDevice d)
+  {
+    if (_hid != null && _registered)
+      _hid.connect(d);
+  }
+
+  final BluetoothProfile.ServiceListener _profile_listener =
+    new BluetoothProfile.ServiceListener()
+    {
+      @Override
+      public void onServiceConnected(int profile, BluetoothProfile proxy)
+      {
+        if (profile != BluetoothProfile.HID_DEVICE)
+          return;
+        _hid = (BluetoothHidDevice)proxy;
+        BluetoothHidDeviceAppSdpSettings sdp =
+          new BluetoothHidDeviceAppSdpSettings("Unexpected HID",
+              "Keyboard + trackpad", "Unexpected Keyboard HID fork",
+              BluetoothHidDevice.SUBCLASS1_COMBO, DESCRIPTOR);
+        _hid.registerApp(sdp, null, null, _exec, _callback);
+      }
+
+      @Override
+      public void onServiceDisconnected(int profile)
+      {
+        _hid = null;
+        _registered = false;
+        _host = null;
+        notify_state();
+      }
+    };
+
+  final BluetoothHidDevice.Callback _callback =
+    new BluetoothHidDevice.Callback()
+    {
+      @Override
+      public void onAppStatusChanged(BluetoothDevice pluggedDevice,
+          boolean registered)
+      {
+        _registered = registered;
+        notify_state();
+      }
+
+      @Override
+      public void onConnectionStateChanged(BluetoothDevice device, int state)
+      {
+        if (state == BluetoothProfile.STATE_CONNECTED)
+          _host = device;
+        else if (device.equals(_host))
+          _host = null;
+        // Don't leave keys stuck on the host after a reconnect
+        _mods = 0;
+        java.util.Arrays.fill(_down, 0);
+        _mouse_buttons = 0;
+        notify_state();
+      }
+    };
+
+  void notify_state()
+  {
+    if (_listener != null)
+      _listener.state_changed(_registered, _host);
+  }
+
+  // --- Keyboard ---
+
+  synchronized void send_keyboard()
+  {
+    if (_hid == null || _host == null)
+      return;
+    byte[] r = new byte[8];
+    r[0] = (byte)_mods;
+    for (int i = 0; i < 6; i++)
+      r[2 + i] = (byte)_down[i];
+    if (!_hid.sendReport(_host, ID_KEYBOARD, r))
+      Log.w(TAG, "sendReport(keyboard) failed");
+  }
+
+  @Override
+  public synchronized void key_event(boolean down, int android_keycode)
+  {
+    int m = HidKeymap.modifier_bit(android_keycode);
+    if (m != 0)
+    {
+      _mods = down ? (_mods | m) : (_mods & ~m);
+      send_keyboard();
+      return;
+    }
+    int u = HidKeymap.usage(android_keycode);
+    if (u == 0)
+    {
+      Log.w(TAG, "No HID usage for keycode " + android_keycode);
+      return;
+    }
+    set_usage(u, down);
+    send_keyboard();
+  }
+
+  void set_usage(int u, boolean down)
+  {
+    int free = -1;
+    for (int i = 0; i < 6; i++)
+    {
+      if (_down[i] == u)
+      {
+        if (!down) _down[i] = 0;
+        return;
+      }
+      if (_down[i] == 0 && free < 0) free = i;
+    }
+    if (down && free >= 0)
+      _down[free] = u;
+  }
+
+  @Override
+  public synchronized void text(String text)
+  {
+    int saved_mods = _mods;
+    for (int i = 0; i < text.length(); i++)
+    {
+      int h = HidKeymap.char_to_hid(text.charAt(i));
+      if (h < 0)
+      {
+        // TODO: Unicode. Needs a host-side helper (IME or a compose table),
+        // plain HID can't carry it.
+        Log.w(TAG, "Dropping untypeable char U+"
+            + Integer.toHexString(text.charAt(i)));
+        continue;
+      }
+      int usage = h & 0xFF;
+      boolean shift = (h & HidKeymap.SHIFT) != 0;
+      _mods = shift ? (saved_mods | 0x02) : (saved_mods & ~0x02);
+      set_usage(usage, true);
+      send_keyboard();
+      set_usage(usage, false);
+      send_keyboard();
+    }
+    _mods = saved_mods;
+    send_keyboard();
+  }
+
+  // --- Mouse ---
+
+  synchronized void send_mouse(int dx, int dy, int wheel)
+  {
+    if (_hid == null || _host == null)
+      return;
+    byte[] r = new byte[4];
+    r[0] = (byte)_mouse_buttons;
+    r[1] = (byte)clamp(dx);
+    r[2] = (byte)clamp(dy);
+    r[3] = (byte)clamp(wheel);
+    _hid.sendReport(_host, ID_MOUSE, r);
+  }
+
+  static int clamp(int v) { return Math.max(-127, Math.min(127, v)); }
+
+  /** Moves larger than a report can hold are split. */
+  public void mouse_move(int dx, int dy)
+  {
+    while (dx != 0 || dy != 0)
+    {
+      int sx = clamp(dx), sy = clamp(dy);
+      send_mouse(sx, sy, 0);
+      dx -= sx;
+      dy -= sy;
+    }
+  }
+
+  public void mouse_scroll(int d) { send_mouse(0, 0, d); }
+
+  /** [button]: 1 = left, 2 = right, 4 = middle. */
+  public synchronized void mouse_button(int button, boolean down)
+  {
+    _mouse_buttons = down ? (_mouse_buttons | button) : (_mouse_buttons & ~button);
+    send_mouse(0, 0, 0);
+  }
+}

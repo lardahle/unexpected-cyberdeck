@@ -1,0 +1,238 @@
+package juloo.keyboard2.hid;
+
+import android.Manifest;
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Phone-as-keyboard screen. Hosts a focused (dummy) EditText so Unexpected
+    Keyboard stays up, plus a trackpad. While resumed, [RemoteMode.sink] is set
+    so everything typed goes to the paired host instead of the dummy field.
+    UI is built in code to keep the fork's diff out of res/. */
+public class RemoteActivity extends Activity implements BtHid.StateListener
+{
+  BtHid _hid;
+  TextView _status;
+  ListView _list;
+  EditText _input;
+  final List<BluetoothDevice> _bonded = new ArrayList<BluetoothDevice>();
+
+  @Override
+  protected void onCreate(Bundle b)
+  {
+    super.onCreate(b);
+    LinearLayout root = new LinearLayout(this);
+    root.setOrientation(LinearLayout.VERTICAL);
+
+    _status = new TextView(this);
+    _status.setPadding(24, 24, 24, 12);
+    root.addView(_status);
+
+    Button disc = new Button(this);
+    disc.setText("Make discoverable (pair from host)");
+    disc.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v)
+      {
+        Intent i = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
+        i.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300);
+        startActivity(i);
+      }
+    });
+    root.addView(disc);
+
+    _list = new ListView(this);
+    _list.setOnItemClickListener((p, v, pos, id) -> {
+      if (_hid != null) _hid.connect(_bonded.get(pos));
+    });
+    root.addView(_list, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+    _input = new EditText(this);
+    _input.setHint("Keyboard focus (typing goes to host)");
+    _input.setInputType(InputType.TYPE_CLASS_TEXT
+        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+    root.addView(_input);
+
+    root.addView(new Trackpad(this), new LinearLayout.LayoutParams(-1, 0, 2f));
+    setContentView(root);
+
+    if (needs_permission())
+      requestPermissions(new String[] { Manifest.permission.BLUETOOTH_CONNECT }, 1);
+    else
+      start_hid();
+  }
+
+  boolean needs_permission()
+  {
+    return Build.VERSION.SDK_INT >= 31 && checkSelfPermission(
+        Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED;
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int code, String[] perms, int[] res)
+  {
+    if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED)
+      start_hid();
+    else
+      _status.setText("Bluetooth permission denied");
+  }
+
+  void start_hid()
+  {
+    if (Build.VERSION.SDK_INT < 28)
+    {
+      _status.setText("Needs Android 9+");
+      return;
+    }
+    _hid = new BtHid(this);
+    _hid.start(this);
+    refresh_bonded();
+    _status.setText("Starting…");
+  }
+
+  @SuppressWarnings("MissingPermission")
+  void refresh_bonded()
+  {
+    _bonded.clear();
+    List<String> names = new ArrayList<String>();
+    BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+    if (a != null)
+      for (BluetoothDevice d : a.getBondedDevices())
+      {
+        _bonded.add(d);
+        names.add(d.getName() + "  " + d.getAddress());
+      }
+    _list.setAdapter(new ArrayAdapter<String>(this,
+          android.R.layout.simple_list_item_1, names));
+  }
+
+  @Override
+  public void state_changed(final boolean registered, final BluetoothDevice host)
+  {
+    runOnUiThread(new Runnable() {
+      @SuppressWarnings("MissingPermission")
+      public void run()
+      {
+        _status.setText(!registered ? "HID not registered"
+            : host == null ? "Ready – pair/connect from host"
+            : "Connected: " + host.getName());
+        refresh_bonded();
+      }
+    });
+  }
+
+  @Override
+  protected void onResume()
+  {
+    super.onResume();
+    if (_hid != null)
+      RemoteMode.sink = _hid;
+    _input.requestFocus();
+    InputMethodManager imm =
+      (InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);
+    imm.showSoftInput(_input, 0);
+  }
+
+  @Override
+  protected void onPause()
+  {
+    RemoteMode.sink = null; // Never hijack normal typing outside this screen
+    super.onPause();
+  }
+
+  @Override
+  protected void onDestroy()
+  {
+    if (_hid != null)
+      _hid.stop();
+    super.onDestroy();
+  }
+
+  /** One finger: move. Tap: left click. Two fingers: scroll. Two-finger tap:
+      right click. */
+  class Trackpad extends View
+  {
+    float _lx, _ly, _down_x, _down_y;
+    long _down_t;
+    boolean _moved, _two;
+    static final float SPEED = 1.6f;
+    static final int TAP_MS = 220;
+    static final float TAP_SLOP = 12f;
+
+    Trackpad(Context c)
+    {
+      super(c);
+      setBackgroundColor(0xFF222222);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e)
+    {
+      BtHid h = _hid;
+      if (h == null) return true;
+      switch (e.getActionMasked())
+      {
+        case MotionEvent.ACTION_DOWN:
+          _lx = _down_x = e.getX();
+          _ly = _down_y = e.getY();
+          _down_t = e.getEventTime();
+          _moved = false;
+          _two = false;
+          break;
+        case MotionEvent.ACTION_POINTER_DOWN:
+          _two = true;
+          _ly = avg_y(e);
+          break;
+        case MotionEvent.ACTION_MOVE:
+          if (e.getPointerCount() >= 2)
+          {
+            float y = avg_y(e);
+            int d = (int)((y - _ly) / 20f);
+            if (d != 0) { h.mouse_scroll(-d); _ly = y; _moved = true; }
+          }
+          else if (!_two)
+          {
+            float dx = e.getX() - _lx, dy = e.getY() - _ly;
+            _lx = e.getX(); _ly = e.getY();
+            if (Math.abs(e.getX() - _down_x) + Math.abs(e.getY() - _down_y) > TAP_SLOP)
+              _moved = true;
+            h.mouse_move(Math.round(dx * SPEED), Math.round(dy * SPEED));
+          }
+          break;
+        case MotionEvent.ACTION_UP:
+          if (!_moved && e.getEventTime() - _down_t < TAP_MS)
+          {
+            int btn = _two ? 2 : 1;
+            h.mouse_button(btn, true);
+            h.mouse_button(btn, false);
+          }
+          break;
+      }
+      return true;
+    }
+
+    float avg_y(MotionEvent e)
+    {
+      float s = 0;
+      for (int i = 0; i < e.getPointerCount(); i++) s += e.getY(i);
+      return s / e.getPointerCount();
+    }
+  }
+}

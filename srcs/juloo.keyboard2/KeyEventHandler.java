@@ -9,6 +9,8 @@ import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import java.util.Iterator;
+import juloo.keyboard2.hid.RemoteMode;
+import juloo.keyboard2.hid.RemoteSink;
 import juloo.keyboard2.suggestions.Suggestions;
 
 public final class KeyEventHandler
@@ -245,6 +247,13 @@ public final class KeyEventHandler
 
   void send_keyevent(int eventAction, int eventCode, int metaState)
   {
+    RemoteSink remote = RemoteMode.sink;
+    if (remote != null)
+    {
+      // HID tracks modifiers from their own key events, [metaState] is unused
+      remote.key_event(eventAction == KeyEvent.ACTION_DOWN, eventCode);
+      return;
+    }
     InputConnection conn = _recv.getCurrentInputConnection();
     if (conn == null)
       return;
@@ -260,6 +269,12 @@ public final class KeyEventHandler
 
   void send_text(String text)
   {
+    RemoteSink remote = RemoteMode.sink;
+    if (remote != null)
+    {
+      remote.text(text);
+      return;
+    }
     InputConnection conn = _recv.getCurrentInputConnection();
     if (conn == null)
       return;
@@ -271,6 +286,13 @@ public final class KeyEventHandler
   void replace_surrounding_text(int remove_before, int remove_after,
       String new_text)
   {
+    if (RemoteMode.sink != null)
+    {
+      send_key_down_up_repeat(KeyEvent.KEYCODE_DEL, remove_before);
+      send_key_down_up_repeat(KeyEvent.KEYCODE_FORWARD_DEL, remove_after);
+      send_text(new_text);
+      return;
+    }
     InputConnection conn = _recv.getCurrentInputConnection();
     if (conn == null)
       return;
@@ -285,10 +307,44 @@ public final class KeyEventHandler
   /** See {!InputConnection.performContextMenuAction}. */
   void send_context_menu_action(int id)
   {
+    if (RemoteMode.sink != null)
+    {
+      send_remote_context_action(id);
+      return;
+    }
     InputConnection conn = _recv.getCurrentInputConnection();
     if (conn == null)
       return;
     conn.performContextMenuAction(id);
+  }
+
+  /** Context menu actions have no meaning on a remote host. Send the usual
+      Ctrl shortcut instead. */
+  void send_remote_context_action(int id)
+  {
+    int key;
+    boolean shift = false;
+    if (id == android.R.id.copy) key = KeyEvent.KEYCODE_C;
+    else if (id == android.R.id.paste) key = KeyEvent.KEYCODE_V;
+    else if (id == android.R.id.cut) key = KeyEvent.KEYCODE_X;
+    else if (id == android.R.id.selectAll) key = KeyEvent.KEYCODE_A;
+    else if (id == android.R.id.undo) key = KeyEvent.KEYCODE_Z;
+    else if (id == android.R.id.redo) { key = KeyEvent.KEYCODE_Z; shift = true; }
+    else if (id == android.R.id.pasteAsPlainText) { key = KeyEvent.KEYCODE_V; shift = true; }
+    else return; // share, replace, assist, autofill: nothing sensible
+    send_remote_chord(key, shift);
+  }
+
+  void send_remote_chord(int key, boolean shift)
+  {
+    send_keyevent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CTRL_LEFT, 0);
+    if (shift)
+      send_keyevent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0);
+    send_keyevent(KeyEvent.ACTION_DOWN, key, 0);
+    send_keyevent(KeyEvent.ACTION_UP, key, 0);
+    if (shift)
+      send_keyevent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0);
+    send_keyevent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CTRL_LEFT, 0);
   }
 
   @SuppressLint("InlinedApi")
@@ -362,6 +418,12 @@ public final class KeyEventHandler
       moving the cursor or a modifier other than shift is pressed. */
   void move_cursor(int d)
   {
+    if (RemoteMode.sink != null)
+    {
+      // The local field is a dummy: always move the host's cursor with arrows
+      move_cursor_fallback(d);
+      return;
+    }
     InputConnection conn = _recv.getCurrentInputConnection();
     if (conn == null)
       return;
@@ -394,6 +456,13 @@ public final class KeyEventHandler
       position is moved, otherwise the right position is moved. */
   void move_cursor_sel(int d, boolean sel_left, boolean key_down)
   {
+    if (RemoteMode.sink != null)
+    {
+      send_keyevent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0);
+      move_cursor_fallback(d);
+      send_keyevent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0);
+      return;
+    }
     InputConnection conn = _recv.getCurrentInputConnection();
     if (conn == null)
       return;
@@ -532,6 +601,11 @@ public final class KeyEventHandler
 
   void cancel_selection()
   {
+    if (RemoteMode.sink != null)
+    {
+      send_key_down_up(KeyEvent.KEYCODE_DPAD_RIGHT, 0);
+      return;
+    }
     InputConnection conn = _recv.getCurrentInputConnection();
     if (conn == null)
       return;
