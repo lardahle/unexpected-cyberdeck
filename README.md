@@ -1,3 +1,5 @@
+> **Unexpected Cyberdeck fork:** this fork adds a Bluetooth HID remote mode (use a phone as a keyboard and trackpad for another device) and an optional suggestion-provider client. See [CYBERDECK.md](CYBERDECK.md). Everything below is upstream's README.
+
 # Unexpected Keyboard [<img src="https://hosted.weblate.org/widget/unexpected-keyboard/svg-badge.svg" alt="État de la traduction" />](https://hosted.weblate.org/engage/unexpected-keyboard/)
 
 ---
