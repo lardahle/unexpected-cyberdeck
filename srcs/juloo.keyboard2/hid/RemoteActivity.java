@@ -40,9 +40,33 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     super.onCreate(b);
     LinearLayout root = new LinearLayout(this);
     root.setOrientation(LinearLayout.VERTICAL);
+    // targetSdk 35+ draws edge-to-edge: without this the status line sits under
+    // the status bar / cutout and the keyboard covers the bottom of the layout.
+    root.setOnApplyWindowInsetsListener((v, insets) -> {
+      int l, t, r, b;
+      if (Build.VERSION.SDK_INT >= 30)
+      {
+        android.graphics.Insets i = insets.getInsets(
+            android.view.WindowInsets.Type.systemBars()
+            | android.view.WindowInsets.Type.displayCutout()
+            | android.view.WindowInsets.Type.ime());
+        l = i.left; t = i.top; r = i.right; b = i.bottom;
+      }
+      else
+      {
+        l = insets.getSystemWindowInsetLeft();
+        t = insets.getSystemWindowInsetTop();
+        r = insets.getSystemWindowInsetRight();
+        b = insets.getSystemWindowInsetBottom();
+      }
+      v.setPadding(l, t, r, b);
+      return insets;
+    });
 
     _status = new TextView(this);
     _status.setPadding(24, 24, 24, 12);
+    _status.setTextSize(18f);
+    _status.setText("Starting…");
     root.addView(_status);
 
     Button disc = new Button(this);
@@ -63,6 +87,7 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
       android.util.Log.i(BtHid.TAG, "list tap: connect to " + _bonded.get(pos).getAddress());
       _hid.connect(_bonded.get(pos));
     });
+    _list.setMinimumHeight((int)(120 * getResources().getDisplayMetrics().density));
     root.addView(_list, new LinearLayout.LayoutParams(-1, 0, 1f));
 
     _input = new EditText(this);
@@ -72,8 +97,9 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
         | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
     root.addView(_input);
 
-    root.addView(new Trackpad(this), new LinearLayout.LayoutParams(-1, 0, 2f));
+    root.addView(new Trackpad(this), new LinearLayout.LayoutParams(-1, 0, 1f));
     setContentView(root);
+    root.requestApplyInsets();
 
     if (needs_permission())
       requestPermissions(new String[] {
