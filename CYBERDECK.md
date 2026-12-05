@@ -49,6 +49,24 @@ Everything here is open source. This file lists what the project is built on.
 | Target device support | [LineageOS wiki: Galaxy S10+ (beyond2lte)](https://wiki.lineageos.org/devices/beyond2lte/) | - |
 | TPU on the Prusa MMU3 is unsupported (case design constraint) | [Prusa forum: TPU on MMU3](https://forum.prusa3d.com/forum/original-prusa-i3-mmu3-hardware-firmware-and-software-help/tpu-on-mmu3) | - |
 
+### Optional predictor app (separate repo, separate license)
+
+`srcs/juloo.keyboard2/predict/PredictorClient.java` lets the keyboard ask an
+installed companion app for smarter suggestions (typo correction and next-word
+prediction). Nothing here depends on it: without it the keyboard uses its own
+dictionary. The contract (a bound `Messenger` service, action
+`juloo.keyboard2.action.PREDICT`, signature permission
+`juloo.keyboard2.permission.USE_PREDICTOR`, and the client only binds a service
+signed with its own key) is documented in the client's header comment.
+
+The companion that implements it, in the sibling repository
+`unexpected-cyberdeck-predict`, runs FUTO Keyboard's language model and is
+under FUTO's own license, so it is a separate project and APK. This repo
+contains none of its code. That separation (two programs exchanging plain text
+over IPC) is what lets this repo stay GPLv3; see the
+[GPL FAQ on aggregates](https://www.gnu.org/licenses/gpl-faq.html#MereAggregation)
+(I am not a lawyer).
+
 ### FUTO projects (used as separate apps, not merged)
 
 [FUTO Voice Input](https://github.com/futo-org/voice-input) (speech to text)
