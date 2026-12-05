@@ -212,7 +212,9 @@ public final class Config
     physical_keyboard_hide = _prefs.getString("physical_keyboard_behavior", "hide").equals("hide");
     float screen_width_dp = dm.widthPixels / dm.density;
     wide_screen = screen_width_dp >= WIDE_DEVICE_THRESHOLD;
-    split_layout = get_split_layout();
+    // Remote mode always uses the split layout: its empty middle becomes the
+    // trackpad (see Keyboard2View).
+    split_layout = remote || get_split_layout();
   }
 
   public int get_current_layout()

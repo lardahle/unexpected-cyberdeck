@@ -80,6 +80,9 @@ public final class LayoutLandscapeModifier
   static void add_middle_key(List<KeyboardData.Key> new_keys, int i,
       int row_index)
   {
+    // Remote mode keeps the middle empty, it is the trackpad.
+    if (juloo.keyboard2.hid.RemoteMode.sink != null)
+      return;
     List<KeyboardData.Key> mid_keys = LayoutModifier.split_middle_column.keys;
     // [row_index] is negative for rows that must not receive a middle key,
     // such as the number row. See [transform_number_row].

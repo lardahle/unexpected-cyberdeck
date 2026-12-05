@@ -3,6 +3,8 @@ package juloo.keyboard2;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Canvas;
+import juloo.keyboard2.hid.RemoteMode;
+import juloo.keyboard2.hid.RemoteSink;
 import android.graphics.Insets;
 import android.graphics.Paint;
 import android.graphics.Rect;
@@ -107,6 +109,7 @@ public class Keyboard2View extends View
   public void setKeyboard(KeyboardData kw)
   {
     _keyboard = kw;
+    compute_trackpad_zone();
     _shift_key = _keyboard.findKeyWithValue(KeyValue.SHIFT);
     _compose_key = _keyboard.findKeyWithValue(KeyValue.COMPOSE);
     KeyModifier.set_modmap(_keyboard.modmap);
@@ -201,6 +204,8 @@ public class Keyboard2View extends View
     {
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_POINTER_UP:
+        if (trackpad_up(event.getPointerId(event.getActionIndex()), event.getEventTime()))
+          break;
         _pointers.onTouchUp(event.getPointerId(event.getActionIndex()));
         break;
       case MotionEvent.ACTION_DOWN:
@@ -208,21 +213,194 @@ public class Keyboard2View extends View
         p = event.getActionIndex();
         float tx = event.getX(p);
         float ty = event.getY(p);
+        if (trackpad_down(event.getPointerId(p), tx, ty, event.getEventTime()))
+          break;
         KeyboardData.Key key = getKeyAtPosition(tx, ty);
         if (key != null)
           _pointers.onTouchDown(tx, ty, event.getPointerId(p), key);
         break;
       case MotionEvent.ACTION_MOVE:
+        trackpad_move(event);
         for (p = 0; p < event.getPointerCount(); p++)
-          _pointers.onTouchMove(event.getX(p), event.getY(p), event.getPointerId(p));
+          if (!is_trackpad_pointer(event.getPointerId(p)))
+            _pointers.onTouchMove(event.getX(p), event.getY(p), event.getPointerId(p));
         break;
       case MotionEvent.ACTION_CANCEL:
+        _tp_id1 = _tp_id2 = -1;
         _pointers.onTouchCancel();
         break;
       default:
         return (false);
     }
     return (true);
+  }
+
+  // --- Remote-mode trackpad: the empty middle of the split layout ---
+
+  /** Zone in layout key-width units, [_tp_x0 >= _tp_x1] when there is none. */
+  private float _tp_x0 = 0, _tp_x1 = 0;
+  private int _tp_id1 = -1, _tp_id2 = -1;
+  private float _tp_lx, _tp_ly, _tp_dx, _tp_dy, _tp_rx, _tp_ry, _tp_scroll_y;
+  private long _tp_t;
+  private boolean _tp_moved, _tp_two;
+  private Paint _tp_paint = null;
+  private static final float TP_SPEED = 1.5f;
+  private static final long TP_TAP_MS = 220;
+
+  /** The zone is the part of the gap every row has in common. *Requires remote
+      mode*: the keyboard must have been split without middle keys. */
+  private void compute_trackpad_zone()
+  {
+    _tp_x0 = _tp_x1 = 0;
+    _tp_id1 = _tp_id2 = -1;
+    if (RemoteMode.sink == null)
+      return;
+    float s = 0, e = Float.MAX_VALUE;
+    for (KeyboardData.Row r : _keyboard.rows)
+    {
+      if (r.keys.size() < 2)
+        continue;
+      float x = 0, gap_start = 0, gap = 0;
+      for (KeyboardData.Key k : r.keys)
+      {
+        if (k.shift > gap) { gap = k.shift; gap_start = x; }
+        x += k.shift + k.width;
+      }
+      if (gap < 3f)
+        return; // A row without a gap (numeric or special layout): no trackpad
+      s = Math.max(s, gap_start);
+      e = Math.min(e, gap_start + gap);
+    }
+    if (e - s >= 2f)
+    {
+      _tp_x0 = s;
+      _tp_x1 = e;
+    }
+  }
+
+  private float tp_left() { return _marginLeft + _tp_x0 * _keyWidth; }
+  private float tp_right() { return _marginLeft + _tp_x1 * _keyWidth; }
+  private float tp_bottom()
+  {
+    float y = _config.marginTop;
+    for (KeyboardData.Row r : _keyboard.rows)
+      y += (r.shift + r.height) * _tc.row_height;
+    return y;
+  }
+
+  private boolean tp_active()
+  {
+    return _tp_x1 > _tp_x0 && RemoteMode.sink != null;
+  }
+
+  private boolean is_trackpad_pointer(int id)
+  {
+    return id == _tp_id1 || id == _tp_id2;
+  }
+
+  private boolean trackpad_down(int id, float x, float y, long t)
+  {
+    if (!tp_active() || x < tp_left() || x > tp_right()
+        || y < _config.marginTop || y > tp_bottom())
+      return false;
+    if (_tp_id1 == -1)
+    {
+      _tp_id1 = id;
+      _tp_lx = _tp_dx = x;
+      _tp_ly = _tp_dy = y;
+      _tp_t = t;
+      _tp_moved = _tp_two = false;
+      _tp_rx = _tp_ry = 0;
+    }
+    else if (_tp_id2 == -1)
+    {
+      _tp_id2 = id;
+      _tp_two = true;
+      _tp_scroll_y = y;
+    }
+    return true;
+  }
+
+  private void trackpad_move(MotionEvent e)
+  {
+    RemoteSink sink = RemoteMode.sink;
+    if (sink == null || _tp_id1 == -1)
+      return;
+    int i1 = e.findPointerIndex(_tp_id1);
+    if (i1 < 0)
+      return;
+    float density = getContext().getResources().getDisplayMetrics().density;
+    if (_tp_id2 != -1)
+    {
+      // Two fingers: scroll
+      int i2 = e.findPointerIndex(_tp_id2);
+      if (i2 < 0)
+        return;
+      float y = (e.getY(i1) + e.getY(i2)) / 2;
+      int notches = (int)((y - _tp_scroll_y) / (14 * density));
+      if (notches != 0)
+      {
+        sink.mouse_scroll(-notches);
+        _tp_scroll_y += notches * 14 * density;
+        _tp_moved = true;
+      }
+      return;
+    }
+    float x = e.getX(i1), y = e.getY(i1);
+    float dx = x - _tp_lx, dy = y - _tp_ly;
+    _tp_lx = x;
+    _tp_ly = y;
+    if (Math.abs(x - _tp_dx) + Math.abs(y - _tp_dy) > 12 * density)
+      _tp_moved = true;
+    // Light acceleration for fast swipes; keep the fractional remainder
+    float speed = TP_SPEED + Math.min((float)Math.hypot(dx, dy) / (12 * density), 1.5f);
+    _tp_rx += dx * speed;
+    _tp_ry += dy * speed;
+    int mx = (int)_tp_rx, my = (int)_tp_ry;
+    _tp_rx -= mx;
+    _tp_ry -= my;
+    if (mx != 0 || my != 0)
+      sink.mouse_move(mx, my);
+  }
+
+  /** Returns whether the pointer belonged to the trackpad. A tap is a left
+      click, a two-finger tap a right click. */
+  private boolean trackpad_up(int id, long t)
+  {
+    if (!is_trackpad_pointer(id))
+      return false;
+    if (id == _tp_id2)
+    {
+      _tp_id2 = -1;
+      return true;
+    }
+    // First finger lifted: end of gesture
+    RemoteSink sink = RemoteMode.sink;
+    boolean tap = !_tp_moved && t - _tp_t < TP_TAP_MS;
+    boolean two = _tp_two;
+    _tp_id1 = _tp_id2 = -1;
+    if (tap && sink != null)
+    {
+      int btn = two ? 2 : 1;
+      sink.mouse_button(btn, true);
+      sink.mouse_button(btn, false);
+    }
+    return true;
+  }
+
+  private void draw_trackpad(Canvas canvas)
+  {
+    if (!tp_active())
+      return;
+    if (_tp_paint == null)
+      _tp_paint = new Paint();
+    // Same color as the keys but dimmer, so the surface reads as inert
+    _tp_paint.setColor(_theme.colorKey);
+    _tp_paint.setAlpha(110);
+    float r = _tc.row_height * 0.2f;
+    _tmpRect.set(tp_left() + _tc.horizontal_margin, _config.marginTop + _tc.vertical_margin,
+        tp_right() - _tc.horizontal_margin, tp_bottom() - _tc.vertical_margin);
+    canvas.drawRoundRect(_tmpRect, r, r, _tp_paint);
   }
 
   private KeyboardData.Row getRowAtPosition(float ty)
@@ -351,6 +529,8 @@ public class Keyboard2View extends View
               getHeight(),
               _tc.keyboard_background_paint);
     }
+
+    draw_trackpad(canvas);
 
     float y = _tc.margin_top;
     for (KeyboardData.Row row : _keyboard.rows)
