@@ -57,11 +57,6 @@
     <intent>
       <action android:name="juloo.keyboard2.action.PREDICT" />
     </intent>
-    <!-- HID Remote's "Other apps" list -->
-    <intent>
-      <action android:name="android.intent.action.MAIN" />
-      <category android:name="android.intent.category.LAUNCHER" />
-    </intent>
     <intent>
       <action android:name="android.view.InputMethod" />
     </intent>
