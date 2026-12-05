@@ -89,11 +89,12 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     bar.addView(button("Keyboard settings", v ->
           startActivity(new Intent(this, juloo.keyboard2.SettingsActivity.class))));
     bar.addView(button("Other apps…", v -> show_app_list()));
+    bar.addView(button("Refresh", v -> refresh_bonded()));
     root.addView(bar);
 
     _list = new ListView(this);
     _list.setOnItemClickListener((p, v, pos, id) -> {
-      if (_hid == null) return;
+      if (_hid == null || pos >= _bonded.size()) return;
       android.util.Log.i(BtHid.TAG, "list tap: connect to " + _bonded.get(pos).getAddress());
       _hid.connect(_bonded.get(pos));
     });
@@ -215,12 +216,30 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     _bonded.clear();
     List<String> names = new ArrayList<String>();
     BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
-    if (a != null)
-      for (BluetoothDevice d : a.getBondedDevices())
+    if (a == null)
+      android.util.Log.w(BtHid.TAG, "refresh_bonded: no adapter");
+    else
+    {
+      java.util.Set<BluetoothDevice> bonded;
+      try { bonded = a.getBondedDevices(); }
+      catch (SecurityException e)
       {
-        _bonded.add(d);
-        names.add(d.getName() + "  " + d.getAddress());
+        android.util.Log.w(BtHid.TAG, "refresh_bonded: no BLUETOOTH_CONNECT permission", e);
+        bonded = null;
       }
+      android.util.Log.i(BtHid.TAG, "refresh_bonded: adapter enabled=" + a.isEnabled()
+          + " bonded=" + (bonded == null ? "null" : bonded.size()));
+      if (bonded != null)
+        for (BluetoothDevice d : bonded)
+        {
+          android.util.Log.i(BtHid.TAG, "  bonded: " + d.getName() + " " + d.getAddress()
+              + " type=" + d.getType() + " bondState=" + d.getBondState());
+          _bonded.add(d);
+          names.add(d.getName() + "  " + d.getAddress());
+        }
+    }
+    if (names.isEmpty())
+      names.add("(no paired devices: pair from the host's Bluetooth settings, then Refresh)");
     _list.setAdapter(new ArrayAdapter<String>(this,
           android.R.layout.simple_list_item_1, names));
   }
@@ -249,6 +268,7 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
       RemoteMode.sink = _hid;
       _hid.reconnect_last();
     }
+    refresh_bonded();
     _input.requestFocus();
     InputMethodManager imm =
       (InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);
