@@ -68,6 +68,45 @@ and a comment names the repo, file and commit it came from. Bluke is AGPLv3:
 combining it with this GPLv3 work is allowed, and the combined parts then also
 carry AGPL's network-use clause.
 
+## Pairing and re-pairing (Linux host with BlueZ)
+
+Tested with a Linux PC as the host. Re-pair after any change to the HID
+descriptor (new report types), since hosts cache it.
+
+Symptoms of the usual failure ("can't connect", "passkey cancelled",
+"incorrect passkey"): a **stale bond on one side**. If you removed the phone on
+the host but the phone still has the old link key, it keeps reconnecting and
+the host rejects it. Remove the bond on **both** sides, then pair once:
+
+1. Host: `bluetoothctl remove <phone MAC>` (only that device).
+2. Phone: Settings > Connected devices > gear next to the host > Forget.
+   (`adb shell dumpsys bluetooth_manager | grep -A2 "Bonded devices"` should
+   show none for it.)
+3. Host: open a pairing window with an agent that answers the prompts:
+   `agent NoInputNoOutput`, `default-agent` (send it twice: the first can race
+   agent registration and print "No agent is registered"), `pairable on`,
+   `discoverable-timeout 0`, `discoverable on`. Confirm the passkey on both
+   sides, and authorize service `00001124` (HID) only. Deny the others
+   (`111e` HFP, `110d` A2DP): this app is a keyboard/mouse, not an audio device.
+4. Phone: Pair new device > the host > Pair. One clean attempt.
+5. Close the window: `discoverable off`, `pairable off`, end the agent.
+6. In HID Remote, tap the host in the list once.
+
+Gotchas:
+- A `bluetoothctl` agent lives only as long as its process. A timeout that
+  kills it mid-pairing leaves you with an unanswered prompt.
+- Overlapping retries make the two passkeys belong to different attempts.
+- The phone isn't "Trusted" on the host, so each reconnect needs an agent to
+  authorize HID again. `bluetoothctl trust <phone MAC>` avoids that.
+- Android's own "Connect" button only starts HFP/A2DP, never HID. Connect from
+  HID Remote (it also reconnects to the last host on launch).
+- The host may list the phone under its Bluetooth name (it can be unexpected).
+- Bluetooth behaviour across Android user switches is untested.
+
+Recipe contributed from the phone-setup session's notes (they also hold two
+unverified helper scripts, `bt-pair-window.sh` and `bt-auto-answer.sh`, that
+were syntax-checked but not run end to end, so they are not included here).
+
 ## License
 
 GPLv3, same as upstream. See `LICENSE`.
