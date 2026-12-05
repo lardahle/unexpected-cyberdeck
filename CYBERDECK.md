@@ -11,9 +11,18 @@ Everything here is open source. This file lists what the project is built on.
 
 - `srcs/juloo.keyboard2/hid/`: Bluetooth HID device (keyboard + relative
   mouse) over Android's `BluetoothHidDevice` API, a HID keymap, and
-  `RemoteActivity` (pairing UI + trackpad).
-- `KeyEventHandler`: routes output to the remote host while `RemoteActivity`
-  is in the foreground.
+  `RemoteActivity` (pairing UI, connect list, fallback trackpad).
+- Remote mode, active only while `RemoteActivity` is in the foreground
+  (`RemoteMode.sink`), touching these upstream files:
+  - `KeyEventHandler`: output goes to the host instead of the local field;
+    cursor moves and Ctrl shortcuts are sent as keys.
+  - `EditorConfig`: Enter is always plain Enter.
+  - `Config`: about 94% screen-height keyboard (the `94`), landscape split
+    layout always on, no suggestions.
+  - `LayoutLandscapeModifier`: no middle keys, the empty middle is the trackpad.
+  - `Keyboard2View`: trackpad in that middle (drag = move, tap = click,
+    two-finger drag = scroll, two-finger tap = right click) and a
+    connected/not-connected label.
 - `case/`: case generation (not started).
 
 ## Credits and sources

@@ -182,7 +182,10 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
   {
     super.onResume();
     if (_hid != null)
+    {
       RemoteMode.sink = _hid;
+      _hid.reconnect_last();
+    }
     _input.requestFocus();
     InputMethodManager imm =
       (InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);

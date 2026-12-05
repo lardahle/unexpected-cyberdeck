@@ -3,6 +3,7 @@ package juloo.keyboard2;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import juloo.keyboard2.hid.RemoteMode;
 import juloo.keyboard2.hid.RemoteSink;
 import android.graphics.Insets;
@@ -401,6 +402,15 @@ public class Keyboard2View extends View
     _tmpRect.set(tp_left() + _tc.horizontal_margin, _config.marginTop + _tc.vertical_margin,
         tp_right() - _tc.horizontal_margin, tp_bottom() - _tc.vertical_margin);
     canvas.drawRoundRect(_tmpRect, r, r, _tp_paint);
+    // Connection state, dim text with contrast against the block color
+    int c = _theme.colorKey;
+    boolean light = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000 > 128;
+    _tp_paint.setColor(light ? Color.BLACK : Color.WHITE);
+    _tp_paint.setAlpha(150);
+    _tp_paint.setTextAlign(Paint.Align.CENTER);
+    _tp_paint.setTextSize(_tc.row_height * 0.3f);
+    canvas.drawText(RemoteMode.connected ? "connected" : "not connected",
+        _tmpRect.centerX(), _tmpRect.centerY(), _tp_paint);
   }
 
   private KeyboardData.Row getRowAtPosition(float ty)
@@ -571,9 +581,17 @@ public class Keyboard2View extends View
   }
 
   @Override
+  public void onAttachedToWindow()
+  {
+    super.onAttachedToWindow();
+    RemoteMode.on_state_changed = this::postInvalidate;
+  }
+
+  @Override
   public void onDetachedFromWindow()
   {
     super.onDetachedFromWindow();
+    RemoteMode.on_state_changed = null;
   }
 
   /** Draw borders and background of the key. */

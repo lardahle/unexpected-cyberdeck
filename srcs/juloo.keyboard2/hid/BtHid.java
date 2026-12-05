@@ -66,6 +66,8 @@ public final class BtHid implements RemoteSink
   /** Address with a connect() in flight (state CONNECTING), to ignore repeated taps. */
   String _connecting = null;
   StateListener _listener;
+  android.content.SharedPreferences _prefs;
+  static final String PREF_LAST_HOST = "last_host";
 
   // Keyboard state
   int _mods = 0;
@@ -81,6 +83,7 @@ public final class BtHid implements RemoteSink
   {
     BluetoothManager bm =
       (BluetoothManager)ctx.getSystemService(Context.BLUETOOTH_SERVICE);
+    _prefs = ctx.getSharedPreferences("hid_remote", Context.MODE_PRIVATE);
     _adapter = bm.getAdapter();
     if (_adapter == null)
     {
@@ -107,6 +110,19 @@ public final class BtHid implements RemoteSink
   }
 
   public boolean is_connected() { return _host != null; }
+
+  /** Connect to the host that was last connected, if any. Safe to call often:
+      [connect] ignores a device that is connecting or connected. */
+  public void reconnect_last()
+  {
+    if (_adapter == null || _prefs == null || _host != null)
+      return;
+    String addr = _prefs.getString(PREF_LAST_HOST, null);
+    if (addr == null || !BluetoothAdapter.checkBluetoothAddress(addr))
+      return;
+    Log.i(TAG, "reconnect_last: " + addr);
+    connect(_adapter.getRemoteDevice(addr));
+  }
 
   public void connect(BluetoothDevice d)
   {
@@ -178,6 +194,8 @@ public final class BtHid implements RemoteSink
               : pluggedDevice.getAddress()));
         _registered = registered;
         notify_state();
+        if (registered)
+          reconnect_last();
       }
 
       @Override
@@ -189,7 +207,11 @@ public final class BtHid implements RemoteSink
             && device.getAddress().equals(_connecting))
           _connecting = null;
         if (state == BluetoothProfile.STATE_CONNECTED)
+        {
           _host = device;
+          if (_prefs != null)
+            _prefs.edit().putString(PREF_LAST_HOST, device.getAddress()).apply();
+        }
         else if (device.equals(_host))
           _host = null;
         // Don't leave keys stuck on the host after a reconnect
@@ -202,6 +224,7 @@ public final class BtHid implements RemoteSink
 
   void notify_state()
   {
+    RemoteMode.set_connected(_host != null);
     if (_listener != null)
       _listener.state_changed(_registered, _host);
   }
