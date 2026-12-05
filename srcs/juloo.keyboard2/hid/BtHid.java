@@ -81,9 +81,14 @@ public final class BtHid implements RemoteSink
       (BluetoothManager)ctx.getSystemService(Context.BLUETOOTH_SERVICE);
     _adapter = bm.getAdapter();
     if (_adapter == null)
+    {
+      Log.e(TAG, "start: no BluetoothAdapter");
       return;
-    _adapter.getProfileProxy(ctx, _profile_listener,
+    }
+    boolean ok = _adapter.getProfileProxy(ctx, _profile_listener,
         BluetoothProfile.HID_DEVICE);
+    Log.i(TAG, "start: getProfileProxy(HID_DEVICE) -> " + ok
+        + " (adapter enabled=" + _adapter.isEnabled() + ")");
   }
 
   public void stop()
@@ -104,7 +109,13 @@ public final class BtHid implements RemoteSink
   public void connect(BluetoothDevice d)
   {
     if (_hid != null && _registered)
-      _hid.connect(d);
+    {
+      boolean ok = _hid.connect(d);
+      Log.i(TAG, "connect(" + d.getAddress() + ") -> " + ok);
+    }
+    else
+      Log.w(TAG, "connect(" + d.getAddress() + ") ignored: hid="
+          + (_hid != null) + " registered=" + _registered);
   }
 
   final BluetoothProfile.ServiceListener _profile_listener =
@@ -115,17 +126,20 @@ public final class BtHid implements RemoteSink
       {
         if (profile != BluetoothProfile.HID_DEVICE)
           return;
+        Log.i(TAG, "onServiceConnected: HID_DEVICE proxy");
         _hid = (BluetoothHidDevice)proxy;
         BluetoothHidDeviceAppSdpSettings sdp =
           new BluetoothHidDeviceAppSdpSettings("Unexpected HID",
               "Keyboard + trackpad", "Unexpected Keyboard HID fork",
               BluetoothHidDevice.SUBCLASS1_COMBO, DESCRIPTOR);
-        _hid.registerApp(sdp, null, null, _exec, _callback);
+        boolean ok = _hid.registerApp(sdp, null, null, _exec, _callback);
+        Log.i(TAG, "registerApp -> " + ok);
       }
 
       @Override
       public void onServiceDisconnected(int profile)
       {
+        Log.w(TAG, "onServiceDisconnected");
         _hid = null;
         _registered = false;
         _host = null;
@@ -137,9 +151,20 @@ public final class BtHid implements RemoteSink
     new BluetoothHidDevice.Callback()
     {
       @Override
+      public void onGetReport(BluetoothDevice d, byte type, byte id, int size)
+      {
+        Log.d(TAG, "onGetReport type=" + type + " id=" + id);
+        // Host polling a report we don't keep; answer with an empty one
+        _hid.reportError(d, BluetoothHidDevice.ERROR_RSP_UNSUPPORTED_REQ);
+      }
+
+      @Override
       public void onAppStatusChanged(BluetoothDevice pluggedDevice,
           boolean registered)
       {
+        Log.i(TAG, "onAppStatusChanged registered=" + registered
+            + " plugged=" + (pluggedDevice == null ? "none"
+              : pluggedDevice.getAddress()));
         _registered = registered;
         notify_state();
       }
@@ -147,6 +172,8 @@ public final class BtHid implements RemoteSink
       @Override
       public void onConnectionStateChanged(BluetoothDevice device, int state)
       {
+        Log.i(TAG, "onConnectionStateChanged " + device.getAddress()
+            + " state=" + state);
         if (state == BluetoothProfile.STATE_CONNECTED)
           _host = device;
         else if (device.equals(_host))

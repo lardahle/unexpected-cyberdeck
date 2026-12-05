@@ -59,7 +59,9 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
 
     _list = new ListView(this);
     _list.setOnItemClickListener((p, v, pos, id) -> {
-      if (_hid != null) _hid.connect(_bonded.get(pos));
+      if (_hid == null) return;
+      android.util.Log.i(BtHid.TAG, "list tap: connect to " + _bonded.get(pos).getAddress());
+      _hid.connect(_bonded.get(pos));
     });
     root.addView(_list, new LinearLayout.LayoutParams(-1, 0, 1f));
 
