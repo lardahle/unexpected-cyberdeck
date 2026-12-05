@@ -472,8 +472,8 @@ public class Keyboard2View extends View
   {
     DisplayMetrics dm = getContext().getResources().getDisplayMetrics();
     int width = dm.widthPixels;
-    _marginLeft = Math.max(_config.horizontal_margin, _insets_left);
-    _marginRight = Math.max(_config.horizontal_margin, _insets_right);
+    _marginLeft = Math.max(_config.horizontal_margin_left, _insets_left);
+    _marginRight = Math.max(_config.horizontal_margin_right, _insets_right);
     _marginBottom = _config.margin_bottom
       + _insets_bottom * _config.remote_nav_inset_pct / 100;
     _keyWidth = (width - _marginLeft - _marginRight) / _keyboard.keysWidth;

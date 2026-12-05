@@ -28,6 +28,7 @@ import java.util.Set;
 import juloo.cdict.Cdict;
 import juloo.keyboard2.dict.Dictionaries;
 import juloo.keyboard2.dict.DictionariesActivity;
+import juloo.keyboard2.hid.RemoteMode;
 import juloo.keyboard2.dict.DictionarySwitcher;
 import juloo.keyboard2.prefs.LayoutsPreference;
 import juloo.keyboard2.suggestions.CandidatesView;
@@ -216,7 +217,7 @@ public class Keyboard2 extends InputMethodService
     boolean should_show =
       _config.suggestions_enabled
       && _config.editor_config.should_show_candidates_view
-      && !_config.split_layout;
+      && (!_config.split_layout || RemoteMode.sink != null);
     if (should_show)
     {
       _candidates_view.refresh_config(_config);

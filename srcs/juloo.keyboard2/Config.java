@@ -103,6 +103,9 @@ public final class Config
   /** Whether to automatically split the layout. */
   public boolean split_layout;
   public int remote_nav_inset_pct = 100;
+  /** Left/right margins of the keyboard. Equal to [horizontal_margin] except
+      in remote mode, where each side has its own setting. */
+  public float horizontal_margin_left, horizontal_margin_right;
 
   private Config(SharedPreferences prefs, Resources res,
       Boolean foldableUnfolded, Dictionaries dicts)
@@ -201,6 +204,13 @@ public final class Config
     keyboard_rows_height_pixels = (int)(base_height * keyboardHeightPercent / 395);
     horizontal_margin =
       get_dip_pref_oriented(dm, "horizontal_margin", 3, 28);
+    horizontal_margin_left = horizontal_margin_right = horizontal_margin;
+    if (remote)
+    {
+      // Each half can be moved inward on its own (dp)
+      horizontal_margin_left = _prefs.getInt("remote_margin_left", 28) * dm.density;
+      horizontal_margin_right = _prefs.getInt("remote_margin_right", 28) * dm.density;
+    }
     double_tap_lock_shift = _prefs.getBoolean("lock_double_tap", false);
     characterSize =
       _prefs.getFloat("character_size", 1.15f)

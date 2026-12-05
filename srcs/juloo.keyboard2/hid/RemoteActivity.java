@@ -99,6 +99,9 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     // Keyboard size (read by Config while in remote mode)
     root.addView(slider("Keyboard height %", "remote_keyboard_height", 40, 100, 70));
     root.addView(slider("Split gap", "remote_split_gap", 3, 12, 5));
+    // Move each half inward (dp of margin on that side)
+    root.addView(slider("Left margin dp", "remote_margin_left", 0, 300, 28));
+    root.addView(slider("Right margin dp", "remote_margin_right", 0, 300, 28));
     // The system's nav strip (back chevron / keyboard switcher) under the
     // keyboard: lower it to let the keys extend underneath. Unverified on device.
     root.addView(slider("Keep clear of nav strip %", "remote_nav_inset", 0, 100, 100));
@@ -114,9 +117,9 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
 
     _input = new EditText(this);
     _input.setHint("Keyboard focus (typing goes to host)");
-    _input.setInputType(InputType.TYPE_CLASS_TEXT
-        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+    // Plain text: a password or no-suggestions type makes the keyboard hide its
+    // suggestion bar (CandidatesView.should_show).
+    _input.setInputType(InputType.TYPE_CLASS_TEXT);
     _input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NONE
         | android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION
         | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);

@@ -59,7 +59,11 @@ public final class Suggestions
   {
     currently_typed_word(word);
     if (predictor == null || !_enabled)
+    {
+      android.util.Log.d("CyberdeckClient", "predictor skipped: predictor="
+          + (predictor != null) + " suggestions_enabled_for_field=" + _enabled);
       return;
+    }
     final int seq = ++_predict_seq;
     predictor.request(context, partial, results -> {
       if (seq == _predict_seq)

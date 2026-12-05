@@ -14,6 +14,7 @@ import android.os.Message;
 import android.os.Messenger;
 import android.os.RemoteException;
 import android.os.SystemClock;
+import android.util.Log;
 import java.util.function.Consumer;
 import juloo.keyboard2.suggestions.Predictor;
 
@@ -33,6 +34,7 @@ import juloo.keyboard2.suggestions.Predictor;
     Text typed is sent to that app and nowhere else. */
 public final class PredictorClient implements Predictor, ServiceConnection
 {
+  static final String TAG = "CyberdeckClient";
   public static final String ACTION = "juloo.keyboard2.action.PREDICT";
   public static final String PERMISSION = "juloo.keyboard2.permission.USE_PREDICTOR";
   static final int MSG_SUGGEST = 1;
@@ -75,14 +77,17 @@ public final class PredictorClient implements Predictor, ServiceConnection
           != PackageManager.SIGNATURE_MATCH)
         continue;
       i.setComponent(new ComponentName(pkg, ri.serviceInfo.name));
-      _ctx.bindService(i, this, Context.BIND_AUTO_CREATE);
+      boolean ok = _ctx.bindService(i, this, Context.BIND_AUTO_CREATE);
+      Log.i(TAG, "bind " + pkg + " -> " + ok);
       return;
     }
+    Log.i(TAG, "no signature-matching provider found");
   }
 
   @Override
   public void onServiceConnected(ComponentName n, IBinder b)
   {
+    Log.i(TAG, "connected");
     _service = new Messenger(b);
     _in_flight = false;
     send_pending();
@@ -98,6 +103,8 @@ public final class PredictorClient implements Predictor, ServiceConnection
   @Override
   public void request(String context, String partial, Consumer<String[]> cb)
   {
+    Log.d(TAG, "request seq=" + (_seq + 1) + " context_len=" + context.length()
+        + " partial_len=" + partial.length() + " connected=" + (_service != null));
     if (_service == null)
     {
       if (SystemClock.elapsedRealtime() - _last_bind_attempt > REBIND_INTERVAL_MS)
@@ -142,6 +149,7 @@ public final class PredictorClient implements Predictor, ServiceConnection
         && _cb != null)
     {
       String[] s = b.getStringArray("suggestions");
+      Log.d(TAG, "reply seq=" + _seq + " count=" + (s == null ? -1 : s.length));
       if (s != null)
         _cb.accept(s);
     }
