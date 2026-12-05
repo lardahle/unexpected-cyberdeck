@@ -74,24 +74,32 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     setContentView(root);
 
     if (needs_permission())
-      requestPermissions(new String[] { Manifest.permission.BLUETOOTH_CONNECT }, 1);
+      requestPermissions(new String[] {
+        Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.BLUETOOTH_ADVERTISE // needed for "discoverable"
+      }, 1);
     else
       start_hid();
   }
 
   boolean needs_permission()
   {
-    return Build.VERSION.SDK_INT >= 31 && checkSelfPermission(
-        Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED;
+    return Build.VERSION.SDK_INT >= 31 && (checkSelfPermission(
+        Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        || checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE)
+        != PackageManager.PERMISSION_GRANTED);
   }
 
   @Override
   public void onRequestPermissionsResult(int code, String[] perms, int[] res)
   {
-    if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED)
+    boolean ok = res.length > 0;
+    for (int r : res)
+      ok &= (r == PackageManager.PERMISSION_GRANTED);
+    if (ok)
       start_hid();
     else
-      _status.setText("Bluetooth permission denied");
+      _status.setText("Bluetooth permissions denied");
   }
 
   void start_hid()
