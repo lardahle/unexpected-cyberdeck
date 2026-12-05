@@ -81,6 +81,16 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     });
     root.addView(disc);
 
+    // This screen is the home app of the dedicated keyboard user, so it needs its
+    // own way to reach everything else (press Back once to hide the keyboard).
+    LinearLayout bar = new LinearLayout(this);
+    bar.addView(button("Dictionaries", v ->
+          startActivity(new Intent(this, juloo.keyboard2.dict.DictionariesActivity.class))));
+    bar.addView(button("Keyboard settings", v ->
+          startActivity(new Intent(this, juloo.keyboard2.SettingsActivity.class))));
+    bar.addView(button("Other apps…", v -> show_app_list()));
+    root.addView(bar);
+
     _list = new ListView(this);
     _list.setOnItemClickListener((p, v, pos, id) -> {
       if (_hid == null) return;
@@ -126,6 +136,37 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
       }, 1);
     else
       start_hid();
+  }
+
+  Button button(String label, View.OnClickListener l)
+  {
+    Button b = new Button(this);
+    b.setText(label);
+    b.setOnClickListener(l);
+    b.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+    return b;
+  }
+
+  void show_app_list()
+  {
+    android.content.pm.PackageManager pm = getPackageManager();
+    Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+    final List<android.content.pm.ResolveInfo> apps = pm.queryIntentActivities(q, 0);
+    apps.removeIf(r -> r.activityInfo.packageName.equals(getPackageName())
+        && r.activityInfo.name.equals(RemoteActivity.class.getName()));
+    final String[] names = new String[apps.size()];
+    for (int i = 0; i < names.length; i++)
+      names[i] = apps.get(i).loadLabel(pm).toString();
+    new android.app.AlertDialog.Builder(this)
+      .setTitle("Open app")
+      .setItems(names, (d, i) -> {
+        android.content.pm.ActivityInfo a = apps.get(i).activityInfo;
+        startActivity(new Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClassName(a.packageName, a.name)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+      })
+      .show();
   }
 
   boolean own_ime_active()
