@@ -43,23 +43,23 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     // targetSdk 35+ draws edge-to-edge: without this the status line sits under
     // the status bar / cutout and the keyboard covers the bottom of the layout.
     root.setOnApplyWindowInsetsListener((v, insets) -> {
-      int l, t, r, b;
+      int il, it, ir, ib;
       if (Build.VERSION.SDK_INT >= 30)
       {
         android.graphics.Insets i = insets.getInsets(
             android.view.WindowInsets.Type.systemBars()
             | android.view.WindowInsets.Type.displayCutout()
             | android.view.WindowInsets.Type.ime());
-        l = i.left; t = i.top; r = i.right; b = i.bottom;
+        il = i.left; it = i.top; ir = i.right; ib = i.bottom;
       }
       else
       {
-        l = insets.getSystemWindowInsetLeft();
-        t = insets.getSystemWindowInsetTop();
-        r = insets.getSystemWindowInsetRight();
-        b = insets.getSystemWindowInsetBottom();
+        il = insets.getSystemWindowInsetLeft();
+        it = insets.getSystemWindowInsetTop();
+        ir = insets.getSystemWindowInsetRight();
+        ib = insets.getSystemWindowInsetBottom();
       }
-      v.setPadding(l, t, r, b);
+      v.setPadding(il, it, ir, ib);
       return insets;
     });
 
