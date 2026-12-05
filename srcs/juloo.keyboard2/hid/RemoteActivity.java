@@ -102,6 +102,7 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     // Move each half inward (dp of margin on that side)
     root.addView(slider("Left margin dp", "remote_margin_left", 0, 300, 28));
     root.addView(slider("Right margin dp", "remote_margin_right", 0, 300, 28));
+    root.addView(unicode_spinner());
     // The system's nav strip (back chevron / keyboard switcher) under the
     // keyboard: lower it to let the keys extend underneath. Unverified on device.
     root.addView(slider("Keep clear of nav strip %", "remote_nav_inset", 0, 100, 100));
@@ -181,6 +182,40 @@ public class RemoteActivity extends Activity implements BtHid.StateListener
     });
     row.addView(t);
     row.addView(sb, new LinearLayout.LayoutParams(0, -2, 1f));
+    return row;
+  }
+
+  /** How to type emoji and other characters plain HID can't send. */
+  View unicode_spinner()
+  {
+    final android.content.SharedPreferences prefs =
+      juloo.keyboard2.DirectBootAwarePreferences.get_shared_preferences(this);
+    final String[] values = { "linux", "android", "off" };
+    String[] labels = {
+      "Linux host: Ctrl+Shift+U (GTK/IBus)",
+      "Android host: receiver keyboard (same keys)",
+      "Off: drop emoji and accents",
+    };
+    LinearLayout row = new LinearLayout(this);
+    row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+    TextView t = new TextView(this);
+    t.setText("Emoji / Unicode");
+    t.setPadding(24, 0, 24, 0);
+    row.addView(t);
+    android.widget.Spinner sp = new android.widget.Spinner(this);
+    sp.setAdapter(new ArrayAdapter<String>(this,
+          android.R.layout.simple_spinner_dropdown_item, labels));
+    String cur = prefs.getString("remote_unicode", "linux");
+    for (int i = 0; i < values.length; i++)
+      if (values[i].equals(cur)) sp.setSelection(i);
+    sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+      public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id)
+      {
+        prefs.edit().putString("remote_unicode", values[pos]).apply();
+      }
+      public void onNothingSelected(android.widget.AdapterView<?> p) {}
+    });
+    row.addView(sp, new LinearLayout.LayoutParams(0, -2, 1f));
     return row;
   }
 

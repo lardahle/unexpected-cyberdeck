@@ -34,6 +34,14 @@ Everything here is open source. This file lists what the project is built on.
   `⏯:keyevent:85`, `⏭:keyevent:87`, `⏮:keyevent:88`, `💤:keyevent:223` (sleep).
   Key syntax: [Possible-key-values](doc/Possible-key-values.md). **Changing
   the HID descriptor means the host must forget and re-pair the phone.**
+- Emoji and other non-ASCII characters can't travel as plain HID key codes.
+  HID Remote's "Emoji / Unicode" setting types them as Ctrl+Shift+U, the hex
+  code and Space, which GTK and IBus apps on a Linux host turn into the
+  character. The steps are paced because input methods drop keys that arrive
+  faster than a person types. For an Android host the same key sequence is meant
+  to be handled by a small receiver keyboard on that device (not written yet;
+  whether an Android keyboard sees hardware key events first is unverified).
+  Windows and macOS hosts are not supported.
 - Trackpad: tap, then touch again within 300 ms and move to drag.
 - `case/`: case generation (not started).
 

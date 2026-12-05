@@ -82,6 +82,7 @@ public final class BtHid implements RemoteSink
   String _connecting = null;
   StateListener _listener;
   android.content.SharedPreferences _prefs;
+  android.content.SharedPreferences _cfg;
   BluetoothHidDeviceAppSdpSettings _sdp;
   final android.os.Handler _main = new android.os.Handler(android.os.Looper.getMainLooper());
   int _reg_attempts = 0;
@@ -94,6 +95,10 @@ public final class BtHid implements RemoteSink
   int _mouse_buttons = 0;
   int _consumer = 0;
   int _system = 0;
+  /** Key and text output run here, in order, so that a Unicode sequence can
+      pause between steps without blocking the UI thread. */
+  final java.util.concurrent.ExecutorService _worker =
+    java.util.concurrent.Executors.newSingleThreadExecutor();
 
   public BtHid(StateListener l)
   {
@@ -105,6 +110,8 @@ public final class BtHid implements RemoteSink
     BluetoothManager bm =
       (BluetoothManager)ctx.getSystemService(Context.BLUETOOTH_SERVICE);
     _prefs = ctx.getSharedPreferences("hid_remote", Context.MODE_PRIVATE);
+    // The keyboard's own preferences, where HID Remote's settings live
+    _cfg = juloo.keyboard2.DirectBootAwarePreferences.get_shared_preferences(ctx);
     _adapter = bm.getAdapter();
     if (_adapter == null)
     {
@@ -145,6 +152,7 @@ public final class BtHid implements RemoteSink
   public void stop()
   {
     _stopped = true;
+    _worker.shutdownNow();
     _main.removeCallbacksAndMessages(null);
     if (_hid != null)
     {
@@ -302,7 +310,24 @@ public final class BtHid implements RemoteSink
   }
 
   @Override
-  public synchronized void key_event(boolean down, int android_keycode)
+  public void key_event(final boolean down, final int android_keycode)
+  {
+    run_ordered(() -> key_event_now(down, android_keycode));
+  }
+
+  @Override
+  public void text(final String text)
+  {
+    run_ordered(() -> text_now(text));
+  }
+
+  void run_ordered(Runnable r)
+  {
+    try { _worker.execute(r); }
+    catch (java.util.concurrent.RejectedExecutionException e) {}
+  }
+
+  synchronized void key_event_now(boolean down, int android_keycode)
   {
     int m = HidKeymap.modifier_bit(android_keycode);
     if (m != 0)
@@ -359,20 +384,65 @@ public final class BtHid implements RemoteSink
       _down[free] = u;
   }
 
-  @Override
-  public synchronized void text(String text)
+  /** How to type characters a plain HID keyboard can't: "off" drops them,
+      "linux" and "android" type Ctrl+Shift+U, the hex code, then Space (GTK/IBus
+      and Qt/IBus on Linux; a small receiver keyboard on the Android host
+      implements the same sequence). */
+  String unicode_mode()
+  {
+    return _cfg == null ? "off" : _cfg.getString("remote_unicode", "linux");
+  }
+
+  static void pause(long ms)
+  {
+    try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+  }
+
+  /** The steps are paced, input method frameworks drop keys that arrive faster
+      than a human could type them. */
+  void type_unicode_locked(int cp)
+  {
+    int saved_mods = _mods;
+    _mods = 0x03; // Ctrl + Shift
+    send_keyboard();
+    set_usage(0x18, true); // u
+    send_keyboard();
+    set_usage(0x18, false);
+    send_keyboard();
+    _mods = saved_mods;
+    send_keyboard();
+    pause(20);
+    for (char c : Integer.toHexString(cp).toCharArray())
+    {
+      int usage = HidKeymap.char_to_hid(c) & 0xFF;
+      set_usage(usage, true);
+      send_keyboard();
+      set_usage(usage, false);
+      send_keyboard();
+      pause(8);
+    }
+    set_usage(0x2C, true); // Space commits the character
+    send_keyboard();
+    set_usage(0x2C, false);
+    send_keyboard();
+    pause(20);
+  }
+
+  synchronized void text_now(String text)
   {
     text = HidKeymap.asciify(text);
     int saved_mods = _mods;
-    for (int i = 0; i < text.length(); i++)
+    for (int i = 0; i < text.length(); )
     {
-      int h = HidKeymap.char_to_hid(text.charAt(i));
+      int cp = text.codePointAt(i);
+      i += Character.charCount(cp);
+      int h = cp < 0x10000 ? HidKeymap.char_to_hid((char)cp) : -1;
       if (h < 0)
       {
-        // TODO: Unicode. Needs a host-side helper (IME or a compose table),
-        // plain HID can't carry it.
-        Log.w(TAG, "Dropping untypeable char U+"
-            + Integer.toHexString(text.charAt(i)));
+        if (!unicode_mode().equals("off"))
+          type_unicode_locked(cp);
+        else
+          Log.w(TAG, "Dropping untypeable char U+" + Integer.toHexString(cp));
         continue;
       }
       int usage = h & 0xFF;
